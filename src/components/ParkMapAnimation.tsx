@@ -5,7 +5,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton, ErrorMessage, EmptyState } from '@/components/ui';
 import { waitTimeColor, waitTimeRadius, minutesFromTimeLabel } from '@/utils';
-import { getRideCoordinate, PARK_CENTER } from '@/config/rideCoordinates';
+import { getRideCoordinate, getParkViewConfig } from '@/config/rideCoordinates';
 import { SHOW_VENUES, PORTAL_DA_ESCURIDAO } from '@/config/showVenues';
 import { Play, Pause } from 'lucide-react';
 import type { HeatmapInterval } from '@/types';
@@ -61,6 +61,8 @@ export function ParkMapAnimation({ parkId, date, interval }: Props) {
     [parkId, date, interval]
   );
 
+  const parkView = getParkViewConfig(parkId);
+
   // Sem show pra esse parque/dia, `shows` fica vazio e nenhum marcador extra
   // é desenhado -- não precisa de tratamento especial pros demais parques.
   const { data: shows } = useQuery(() => api.getShows(parkId, date), [parkId, date]);
@@ -74,7 +76,29 @@ export function ParkMapAnimation({ parkId, date, interval }: Props) {
       timeSet.add(point.label_tempo);
       (grouped[point.label_tempo] ??= []).push(point);
     }
-    return { times: [...timeSet].sort(), byTime: grouped };
+
+    const startMinutes = 4 * 60;
+    const minutesPerDay = 24 * 60;
+    let sortedTimes = [...timeSet].sort((a, b) => {
+      const minA = (minutesFromTimeLabel(a) - startMinutes + minutesPerDay) % minutesPerDay;
+      const minB = (minutesFromTimeLabel(b) - startMinutes + minutesPerDay) % minutesPerDay;
+      return minA - minB;
+    });
+
+    const firstOpenIdx = sortedTimes.findIndex(t => grouped[t]?.some(p => p.wait_time_medio > 0));
+    if (firstOpenIdx !== -1) {
+      const startIdx = Math.max(0, firstOpenIdx - 1);
+      let lastOpenIdx = sortedTimes.length - 1;
+      for (let i = sortedTimes.length - 1; i >= 0; i--) {
+        if (grouped[sortedTimes[i]]?.some(p => p.wait_time_medio > 0)) {
+          lastOpenIdx = Math.min(sortedTimes.length - 1, i + 1);
+          break;
+        }
+      }
+      sortedTimes = sortedTimes.slice(startIdx, lastOpenIdx + 1);
+    }
+
+    return { times: sortedTimes, byTime: grouped };
   }, [data]);
 
   const [index, setIndex] = useState(0);
@@ -96,6 +120,7 @@ export function ParkMapAnimation({ parkId, date, interval }: Props) {
   }, [playing, speed, times.length]);
 
   const currentTime = times[index] ?? '';
+  // const parkCenter = getParkCenter(parkId);
 
   // Marcadores de show pro instante selecionado no scrubber (não a hora real
   // do relógio) -- assim eles aparecem/somem junto com a animação do dia.
@@ -203,8 +228,9 @@ export function ParkMapAnimation({ parkId, date, interval }: Props) {
         style={{ ['--park-map-transition' as string]: `${transitionMs}ms` }}
       >
         <MapContainer
-          center={[PARK_CENTER.lat, PARK_CENTER.lng]}
-          zoom={17}
+          key={parkId}
+          center={[parkView.center.lat, parkView.center.lng]}
+          zoom={parkView.zoom}
           maxZoom={19}
           scrollWheelZoom={false}
           style={{ height: 480, width: '100%', background: colors.bg }}
@@ -215,7 +241,7 @@ export function ParkMapAnimation({ parkId, date, interval }: Props) {
           />
 
           {currentPoints.map(point => {
-            const coord = getRideCoordinate(point.name, date);
+            const coord = getRideCoordinate(parkId, point.name, date);
             if (!coord) return null;
 
             const wait = point.wait_time_medio;

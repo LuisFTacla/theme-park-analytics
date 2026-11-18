@@ -15,7 +15,7 @@ import { ParkMenu } from '@/components/ParkMenu';
 import { Skeleton } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
-import { BETO_CARRERO_PARK_ID } from '@/utils/parkSchedule';
+import { hasParkCoordinates } from '@/config/rideCoordinates';
 import { TZ_MAP, localDateStr } from '@/config/timezone';
 import type { TabId, HeatmapInterval, Park } from '@/types';
 // import { LiveStatus } from '@/components/LiveStatus';
@@ -78,6 +78,31 @@ export function Dashboard() {
 
   const intervalParam = Number(searchParams.get('interval'));
   const interval = INTERVALS.find(o => o.value === intervalParam)?.value ?? DEFAULT_INTERVAL;
+
+  // ── Rastreamento de Analytics (Observabilidade) ──
+  useEffect(() => {
+    if (!parkId) return;
+
+    let sessionId = localStorage.getItem('parkometrics_session');
+    if (!sessionId) {
+      sessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+      localStorage.setItem('parkometrics_session', sessionId);
+    }
+
+    fetch('/api/analytics/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eventType: 'park_view',
+        parkId: parkId,
+        parkName: parkName || `Parque #${parkId}`,
+        tabName: tab,
+        sessionId: sessionId
+      })
+    }).catch(err => {
+      console.warn('Erro ao registrar analytics:', err);
+    });
+  }, [parkId, parkName, tab]);
 
   const updateParams = (changes: Record<string, string | null>, replace: boolean) => {
     setSearchParams(prev => {
@@ -239,8 +264,8 @@ export function Dashboard() {
               </div>
             </section>
 
-            {/* Mapa animado de filas — coordenadas cadastradas só para o Beto Carrero */}
-            {parkId === BETO_CARRERO_PARK_ID && (
+            {/* Mapa animado de filas — renderizado dinamicamente para parques com coordenadas cadastradas */}
+            {hasParkCoordinates(parkId) && (
               <section className="animate-fade-up" style={{ animationDelay: '0.3s', opacity: 0 }}>
                 <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase mb-4">
                   🗺️ Mapa de Filas — {date.split('-').reverse().join('/')}

@@ -20,6 +20,9 @@ const MIN_CELL_W_FOR_NUMBERS = 22; // abaixo disso o número não cabe na célul
 const MIN_HOUR_LABEL_SPACING = 30; // px entre rótulos de hora ("10h")
 const NARROW_SCREEN = 640;
 
+const OPERATING_DAY_START_HOUR = 4;
+const MINUTES_PER_DAY = 24 * 60;
+
 interface Props {
   parkId: number;
   date: string;
@@ -41,8 +44,8 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
   const { rides, times, matrix } = useMemo(() => {
     if (!data?.length) return { rides: [], times: [], matrix: {} };
 
-    const rideSet  = new Set<string>();
-    const timeSet  = new Set<string>();
+    const rideSet = new Set<string>();
+    const timeSet = new Set<string>();
     const map: Record<string, Record<string, number | null>> = {};
 
     for (const d of data) {
@@ -53,7 +56,20 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
     }
 
     const rides = [...rideSet].sort();
-    const times = [...timeSet].sort();
+
+    let times = [...timeSet].sort((a, b) => {
+      const startMinutes = OPERATING_DAY_START_HOUR * 60;
+
+      const minutesA = (
+        minutesFromTimeLabel(a) - startMinutes + MINUTES_PER_DAY
+      ) % MINUTES_PER_DAY;
+
+      const minutesB = (
+        minutesFromTimeLabel(b) - startMinutes + MINUTES_PER_DAY
+      ) % MINUTES_PER_DAY;
+
+      return minutesA - minutesB;
+    });
 
     // Build full matrix (null where no data = closed/unknown)
     const matrix: Record<string, Record<string, number | null>> = {};
@@ -63,6 +79,31 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
         matrix[r][t] = map[r]?.[t] ?? null;
       }
     }
+
+    // --- RECORTE DINÂMICO DOS HORÁRIOS OPERACIONAIS ---
+    // Descobre o primeiro horário onde pelo menos uma atração possui dado válido (diferente de null)
+    const firstActiveIndex = times.findIndex(t => 
+      rides.some(r => matrix[r]?.[t] !== null)
+    );
+
+    if (firstActiveIndex !== -1) {
+      // Adiciona uma folga de 1 slot antes (se houver) para o gráfico não cortar de forma muito seca
+      const startIndex = Math.max(0, firstActiveIndex - 1);
+      
+      // Descobre o último horário com atividade (de trás para frente)
+      let lastActiveIndex = times.length - 1;
+      for (let i = times.length - 1; i >= 0; i--) {
+        const t = times[i];
+        if (rides.some(r => matrix[r]?.[t] !== null)) {
+          lastActiveIndex = Math.min(times.length - 1, i + 1);
+          break;
+        }
+      }
+
+      // Filtra a lista de times para manter apenas o miolo operacional real do parque
+      times = times.slice(startIndex, lastActiveIndex + 1);
+    }
+    // --------------------------------------------------
 
     return { rides, times, matrix };
   }, [data]);
@@ -102,7 +143,7 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
   }, [shows, times, interval, showLaneIndex]);
 
   if (loading) return <Skeleton className="h-72 w-full" />;
-  if (error)   return <ErrorMessage message={error} />;
+  if (error) return <ErrorMessage message={error} />;
   if (!rides.length) return <EmptyState message="Sem dados de atrações para este dia." />;
 
   const LABEL_W = containerWidth && containerWidth < NARROW_SCREEN ? 96 : 160;
@@ -121,7 +162,6 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
   // Com células estreitas, rotula só de N em N horas pra não encavalar
   const hourWidth = (CELL_W + GAP) * (60 / interval) + GAP;
   const hourLabelStep = Math.max(1, Math.ceil(MIN_HOUR_LABEL_SPACING / hourWidth));
-  const firstHour = Number(times[0].split(':')[0]);
 
   // Uma raia de altura fixa por show presente no dia, empilhadas logo acima
   // da grade -- por isso o cabeçalho cresce conforme quantos shows diferentes
@@ -171,7 +211,14 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
           const x = LABEL_W + columns.x[ti] + CELL_W / 2;
           // Mostra label apenas para horas cheias (de N em N quando apertado)
           const hour = Number(t.split(':')[0]);
-          const showLabel = t.endsWith(':00') && (hour - firstHour) % hourLabelStep === 0;
+
+          const operationalHourOffset = (
+            hour - OPERATING_DAY_START_HOUR + 24
+          ) % 24;
+
+          const showLabel =
+            t.endsWith(':00') &&
+            operationalHourOffset % hourLabelStep === 0;
           return showLabel ? (
             <text
               key={t}
@@ -227,7 +274,7 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
 
               {/* Células */}
               {times.map((t, ti) => {
-                const val  = matrix[ride]?.[t] ?? null;
+                const val = matrix[ride]?.[t] ?? null;
                 const fill = val !== null ? waitTimeColor(val) : colors.border;
                 const opacity = val !== null ? 1 : 0.4;
                 const cx = LABEL_W + columns.x[ti];
