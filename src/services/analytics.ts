@@ -1,13 +1,32 @@
-// Exemplo de função de tracking no front-end
-export function trackEvent(eventType: string, parkId?: number, parkName?: string, tabName?: string) {
-  // Pega ou cria um ID de sessão único salvo no navegador do usuário
-  let sessionId = localStorage.getItem('parkometrics_session');
-  if (!sessionId) {
-    sessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
-    localStorage.setItem('parkometrics_session', sessionId);
+import { getAnalyticsConsent } from '../components/PrivacyBanner';
+
+const SESSION_KEY = 'parkometrics_session';
+
+export function clearAnalyticsSession() {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(SESSION_KEY);
+  }
+}
+
+export function trackEvent(
+  eventType: string,
+  parkId?: number,
+  parkName?: string,
+  tabName?: string
+) {
+  const consent = getAnalyticsConsent();
+
+  // Só cria sessão e envia evento (com geolocalização aproximada no back) se o usuário consentiu
+  if (consent !== 'granted') {
+    return;
   }
 
-  // Envia para a sua API em segundo plano (sem travar a interface)
+  let sessionId = localStorage.getItem(SESSION_KEY);
+  if (!sessionId) {
+    sessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+    localStorage.setItem(SESSION_KEY, sessionId);
+  }
+
   fetch('/api/analytics/track', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -16,9 +35,10 @@ export function trackEvent(eventType: string, parkId?: number, parkName?: string
       parkId,
       parkName,
       tabName,
-      sessionId
-    })
-  }).catch(err => {
+      sessionId,
+      consent,
+    }),
+  }).catch((err) => {
     console.warn('Erro ao enviar analytics:', err);
   });
 }
