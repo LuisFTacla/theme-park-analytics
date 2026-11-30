@@ -1,3 +1,4 @@
+//components/ParkGroupCard.tsx
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@/hooks/useQuery';
@@ -15,31 +16,30 @@ import { clsx } from 'clsx';
 
 interface Props {
   group: ParkGroup;
-  parks: Park[]; // lista completa de parques, pra resolver o nome de cada membro do grupo
+  parks: Park[];
   primary?: boolean;
 }
 
-// Bloco usado pra combinar as leituras (não sincronizadas) dos parques de um grupo.
 const GROUP_BLOCK_MINUTES = 15;
 
 export function ParkGroupCard({ group, parks, primary = false }: Props) {
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
 
-  // Grupos são montados com parques do mesmo fuso — usar o primeiro representa o grupo inteiro.
   const today = todayForPark(group.parkIds[0]);
 
-  const { data: seriesPerPark, loading, error } = useQuery(
+  const { data: seriesPerPark, loading: loadingEvolution, error: errorEvolution } = useQuery(
     () => Promise.all(group.parkIds.map((id) => api.getEvolution(id, today))),
     [group.id, today]
   );
 
+  const { data: livePerPark, loading: loadingLive, error: errorLive } = useQuery(
+    () => Promise.all(group.parkIds.map((id) => api.getLive(id))),
+    [group.id]
+  );
+
   const profile = useMemo<TrendPoint[]>(() => {
     if (!seriesPerPark?.length) return [];
-    // Cada parque coleta em seus próprios instantes (não sincronizados entre si),
-    // então agrupamos por bloco de tempo — não por "horario" exato — pra garantir
-    // que a média realmente combine os parques do grupo, em vez de só concatenar
-    // leituras que raramente caem no mesmo minuto.
     const byBlock = new Map<number, number[]>();
     for (const series of seriesPerPark) {
       for (const p of series) {
@@ -56,28 +56,39 @@ export function ParkGroupCard({ group, parks, primary = false }: Props) {
         waitTime: vals.reduce((a, b) => a + b, 0) / vals.length,
       }));
 
-    // Corta a cauda da madrugada (ex: Extra Magic Hours da noite anterior) e
-    // apara zeros nas pontas — ver utils/operatingHours.ts
     return trimToOperatingHours(merged, p => p.waitTime);
   }, [seriesPerPark]);
 
-  const current = profile.length ? profile[profile.length - 1].waitTime : null;
-
-  // Fila atual de cada parque do grupo individualmente, pra mostrar na lista expandida.
+  // Média atual por parque com base nas atrações abertas agora (mesma lógica do ao vivo)
   const currentByPark = useMemo(() => {
     const map = new Map<number, number | null>();
-    if (!seriesPerPark) return map;
+    if (!livePerPark) return map;
     group.parkIds.forEach((id, i) => {
-      const trimmed = trimToOperatingHours(seriesPerPark[i] ?? [], p => p.wait_time);
-      map.set(id, trimmed.length ? trimmed[trimmed.length - 1].wait_time : null);
+      const openRides = (livePerPark[i] ?? []).filter(r => r.is_open && r.wait_time > 0);
+      if (!openRides.length) {
+        map.set(id, null);
+        return;
+      }
+      const avg = openRides.reduce((acc, r) => acc + r.wait_time, 0) / openRides.length;
+      map.set(id, avg);
     });
     return map;
-  }, [seriesPerPark, group.parkIds]);
+  }, [livePerPark, group.parkIds]);
+
+  // Destaque principal do cartão: média das médias atuais dos parques abertos do grupo
+  const current = useMemo(() => {
+    const activeValues = [...currentByPark.values()].filter((v): v is number => v != null);
+    if (!activeValues.length) return null;
+    return activeValues.reduce((a, b) => a + b, 0) / activeValues.length;
+  }, [currentByPark]);
 
   const trend = useMemo(() => {
     const points = profile.filter((p) => p.waitTime > 0);
     return points.length >= 2 ? computeTrend(points) : null;
   }, [profile]);
+
+  const loading = loadingEvolution || loadingLive;
+  const error = errorEvolution || errorLive;
 
   function handleClick() {
     if (group.parkIds.length === 1) {

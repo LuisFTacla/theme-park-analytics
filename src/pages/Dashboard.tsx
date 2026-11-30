@@ -1,3 +1,4 @@
+//Dashboard.tsx
 import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useMemo, useEffect } from 'react';
 import { Radio, CalendarDays } from 'lucide-react';
@@ -18,11 +19,12 @@ import { api } from '@/services/api';
 import { hasParkCoordinates } from '@/config/rideCoordinates';
 import { TZ_MAP, localDateStr } from '@/config/timezone';
 import type { TabId, HeatmapInterval, Park } from '@/types';
+import { trackEvent } from '@/services/analytics';
 // import { LiveStatus } from '@/components/LiveStatus';
 
 const TABS: { id: TabId; label: string; shortLabel: string; icon: React.ReactNode }[] = [
-  { id: 'live',       label: 'Hoje no Parque',        shortLabel: 'Hoje',       icon: <Radio size={14} /> },
-  { id: 'calendar',   label: 'Calendário de Lotação',  shortLabel: 'Calendário', icon: <CalendarDays size={14} /> },
+  { id: 'live', label: 'Hoje no Parque', shortLabel: 'Hoje', icon: <Radio size={14} /> },
+  { id: 'calendar', label: 'Calendário de Lotação', shortLabel: 'Calendário', icon: <CalendarDays size={14} /> },
   // Oculta até o forecast-service estar deployado — { id: 'validation', label: 'Validação do Modelo', icon: <LineChartIcon size={14} /> },
 ];
 
@@ -30,11 +32,11 @@ const TABS: { id: TabId; label: string; shortLabel: string; icon: React.ReactNod
 const DEFAULT_TITLE = document.title;
 
 const INTERVALS: { label: string; shortLabel: string; value: HeatmapInterval }[] = [
-  { label: '1 Hora',     shortLabel: '1h',  value: 60 },
+  { label: '1 Hora', shortLabel: '1h', value: 60 },
   { label: '30 Minutos', shortLabel: '30m', value: 30 },
   { label: '15 Minutos', shortLabel: '15m', value: 15 },
   { label: '10 Minutos', shortLabel: '10m', value: 10 },
-  { label: '5 Minutos',  shortLabel: '5m',  value: 5 },
+  { label: '5 Minutos', shortLabel: '5m', value: 5 },
 ];
 
 const DEFAULT_TAB: TabId = 'live';
@@ -82,26 +84,7 @@ export function Dashboard() {
   // ── Rastreamento de Analytics (Observabilidade) ──
   useEffect(() => {
     if (!parkId) return;
-
-    let sessionId = localStorage.getItem('parkometrics_session');
-    if (!sessionId) {
-      sessionId = Math.random().toString(36).substring(2) + Date.now().toString(36);
-      localStorage.setItem('parkometrics_session', sessionId);
-    }
-
-    fetch('/api/analytics/track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventType: 'park_view',
-        parkId: parkId,
-        parkName: parkName || `Parque #${parkId}`,
-        tabName: tab,
-        sessionId: sessionId
-      })
-    }).catch(err => {
-      console.warn('Erro ao registrar analytics:', err);
-    });
+    trackEvent('park_view', parkId, parkName || `Parque #${parkId}`, tab);
   }, [parkId, parkName, tab]);
 
   const updateParams = (changes: Record<string, string | null>, replace: boolean) => {
