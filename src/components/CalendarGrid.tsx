@@ -1,3 +1,4 @@
+// src/components/CalendarGrid.tsx
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton, ErrorMessage } from '@/components/ui';
@@ -18,14 +19,13 @@ const METRICS: { id: Metric; label: string }[] = [
   { id: 'shows', label: 'Sessões de show' },
 ];
 
-// Escala sequencial (tons do roxo da paleta) — faixas fixas a partir da
-// distribuição real do BCW (8 a 15 sessões/dia). Tons claros pra manter o
+// Escala sequencial (tons do roxo da paleta). Tons claros pra manter o
 // texto preto legível dentro da célula.
 const SHOW_SESSION_BANDS = [
-  { label: 'Até 9', upTo: 10,       color: '#F3E8FF' },
-  { label: '10–11', upTo: 12,       color: '#D8B4FE' },
-  { label: '12–13', upTo: 14,       color: '#C084FC' },
-  { label: '14+',   upTo: Infinity, color: '#A855F7' },
+  { label: 'Até 9',   upTo: 10,       color: '#F3E8FF' },
+  { label: '10–19',   upTo: 20,       color: '#E9D5FF' },
+  { label: '20–39',   upTo: 40,       color: '#D8B4FE' },
+  { label: '40+',     upTo: Infinity, color: '#C084FC' },
 ] as const;
 
 function showSessionsColor(sessions: number): string {
@@ -48,13 +48,12 @@ function MonthCard({ days, month, year, metric }: { days: DailyAverage[]; month:
 
   // Descobre qual dia da semana caiu o dia 1º DESTE MÊS (0 = Domingo, 1 = Segunda...)
   const firstDayIndex = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
-  
-  // Ajusta o índice para o seu calendário que começa na SEGUNDA-FEIRA:
+
+  // Ajusta o índice para o calendário que começa na SEGUNDA-FEIRA:
   // Segunda vira 0, Terça vira 1... Domingo vira 6.
   const shift = firstDayIndex === 0 ? 6 : firstDayIndex - 1;
 
   for (const d of days) {
-    // Calculamos a posição exata baseada estritamente no número do dia (d.day)
     const totalIndex = d.day - 1 + shift;
     const weekIndex = Math.floor(totalIndex / 7);
     const dayIndex  = totalIndex % 7; // 0 = Seg, 1 = Ter, ..., 6 = Dom
@@ -64,12 +63,11 @@ function MonthCard({ days, month, year, metric }: { days: DailyAverage[]; month:
     }
   }
 
-return (
+  return (
     <div className="bg-brand-card border border-brand-border rounded-2xl p-4">
       <h3 className="font-display text-xs tracking-widest text-brand-muted uppercase mb-3">
         {MONTH_NAMES_PT[month]}
       </h3>
-      {/* viewBox: o mês acompanha a largura do card (com teto pra não virar um pôster) */}
       <svg viewBox={`0 0 ${svgW} ${svgH}`} width="100%" style={{ display: 'block', maxWidth: 440 }}>
         {/* Cabeçalho dos dias */}
         {DAY_LABELS_PT.map((label, i) => (
@@ -112,7 +110,6 @@ return (
             );
 
             if (metric === 'shows') {
-              // Sem coleta de shows nesse dia (antes de 24/09/2026 ou previsão): célula neutra
               if (day.show_sessions == null) {
                 return (
                   <g key={`${wi}-${di}`}>
@@ -183,7 +180,6 @@ export function CalendarGrid({ parkId }: Props) {
   const [metric, setMetric] = useState<Metric>('wait');
   const currentYear = year ?? (data?.years.at(-1) ?? new Date().getFullYear());
 
-  // Shows só são coletados pro BCW (desde 24/09/2026) — sem dado, nem mostra o seletor
   const hasShowData = useMemo(() => !!data?.data.some(d => d.show_sessions != null), [data]);
   const activeMetric: Metric = hasShowData ? metric : 'wait';
 
@@ -197,7 +193,6 @@ export function CalendarGrid({ parkId }: Props) {
       };
     })
       .filter(m => m.days.length > 0)
-      // No modo shows, esconde os meses sem nenhuma coleta (seriam só células cinza)
       .filter(m => activeMetric === 'wait' || m.days.some(d => d.show_sessions != null));
   }, [data, currentYear, activeMetric]);
 
@@ -212,44 +207,44 @@ export function CalendarGrid({ parkId }: Props) {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-      {/* Seletor de ano */}
-      <div className="flex flex-wrap gap-2">
-        {data.years.map(y => (
-          <button
-            key={y}
-            onClick={() => setYear(y)}
-            className={`
-              px-4 py-1.5 rounded-lg font-display text-sm tracking-wider transition-all border
-              ${currentYear === y
-                ? 'bg-brand-button border-brand-button text-white'
-                : 'bg-brand-card border-brand-border text-brand-muted hover:text-brand-text hover:border-brand-muted'}
-            `}
-          >
-            {y}
-          </button>
-        ))}
-      </div>
-
-      {/* Métrica exibida nas células */}
-      {hasShowData && (
-        <div className="flex gap-1 p-1 rounded-lg bg-brand-card border border-brand-border" role="group" aria-label="Métrica do calendário">
-          {METRICS.map(m => (
+        {/* Seletor de ano */}
+        <div className="flex flex-wrap gap-2">
+          {data.years.map(y => (
             <button
-              key={m.id}
-              onClick={() => setMetric(m.id)}
-              aria-pressed={activeMetric === m.id}
-              className={clsx(
-                'px-3 py-1.5 rounded-md text-xs font-mono transition-all',
-                activeMetric === m.id
-                  ? 'bg-brand-button text-white'
-                  : 'text-brand-muted hover:text-brand-text'
-              )}
+              key={y}
+              onClick={() => setYear(y)}
+              className={`
+                px-4 py-1.5 rounded-lg font-display text-sm tracking-wider transition-all border
+                ${currentYear === y
+                  ? 'bg-brand-button border-brand-button text-white'
+                  : 'bg-brand-card border-brand-border text-brand-muted hover:text-brand-text hover:border-brand-muted'}
+              `}
             >
-              {m.label}
+              {y}
             </button>
           ))}
         </div>
-      )}
+
+        {/* Métrica exibida nas células */}
+        {hasShowData && (
+          <div className="flex gap-1 p-1 rounded-lg bg-brand-card border border-brand-border" role="group" aria-label="Métrica do calendário">
+            {METRICS.map(m => (
+              <button
+                key={m.id}
+                onClick={() => setMetric(m.id)}
+                aria-pressed={activeMetric === m.id}
+                className={clsx(
+                  'px-3 py-1.5 rounded-md text-xs font-mono transition-all',
+                  activeMetric === m.id
+                    ? 'bg-brand-button text-white'
+                    : 'text-brand-muted hover:text-brand-text'
+                )}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Legenda */}
@@ -281,7 +276,7 @@ export function CalendarGrid({ parkId }: Props) {
             ))}
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm inline-block bg-brand-border" />
-              Sem dado (coleta desde 24/09/2026)
+              Sem dado para a data
             </span>
           </>
         )}

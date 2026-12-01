@@ -1,8 +1,10 @@
+//src/components/ShowsSchedule.tsx
 import { useMemo } from 'react';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton } from '@/components/ui';
 import { formatDateBR } from '@/utils';
+import { formatShowName } from '@/utils/formatTitle';
 import { PORTAL_DA_ESCURIDAO } from '@/config/showVenues';
 
 interface Props {
@@ -29,9 +31,10 @@ export function ShowsSchedule({ parkId, date }: Props) {
     const byName = new Map<string, typeof shows>();
     for (const s of shows) {
       if (s.nome === PORTAL_DA_ESCURIDAO) continue;
-      const list = byName.get(s.nome) ?? [];
+      const displayName = formatShowName(s.nome);
+      const list = byName.get(displayName) ?? [];
       list.push(s);
-      byName.set(s.nome, list);
+      byName.set(displayName, list);
     }
     return [...byName.entries()]
       .map(([nome, sessions]) => ({

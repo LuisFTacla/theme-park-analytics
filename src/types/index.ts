@@ -54,7 +54,7 @@ export interface RideHistoricalProfilePoint {
   label_tempo: string;
 }
 
-// ─── Horários de shows (só BCW, hoje) ────────────────────────────────────────
+// ─── Horários de shows (BCW e WDW) ──────────────────────────────────────────
 
 export interface ShowSession {
   atracao_id: number;
@@ -62,6 +62,39 @@ export interface ShowSession {
   periodo_de: string;  // "HH:MM:SS"
   periodo_ate: string; // "HH:MM:SS"
 }
+
+// ─── Encontro com personagens (BCW com horários; WDW com fila) ──────────────
+
+export interface MeetAndGreetSession {
+  personagem_id: number;
+  nome: string;
+  area?: string;
+  periodo_de?: string;  // "HH:MM:SS"
+  periodo_ate?: string; // "HH:MM:SS"
+  wait_time?: number;   // minutos de fila (WDW)
+  is_open?: boolean;    // status ao vivo/dia (WDW)
+}
+
+export const EPCOT_MEET_GREET_IDS = [6701, 13627];
+
+export const MAGIC_KINGDOM_MEET_GREET_IDS = [
+  128, 147, 6699, 144, 145, 146, 15395, 6700,
+];
+
+export const HOLLYWOOD_STUDIOS_MEET_GREET_IDS = [
+  6704, 12425, 6703, 15402,
+];
+
+export const ANIMAL_KINGDOM_MEET_GREET_IDS = [
+  17661, 116,
+];
+
+export const MEET_GREET_IDS_BY_PARK: Record<number, number[]> = {
+  5: EPCOT_MEET_GREET_IDS,
+  6: MAGIC_KINGDOM_MEET_GREET_IDS,
+  7: HOLLYWOOD_STUDIOS_MEET_GREET_IDS,
+  8: ANIMAL_KINGDOM_MEET_GREET_IDS,
+};
 
 export interface LiveRide {
   id: number;
