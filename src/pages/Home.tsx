@@ -366,7 +366,18 @@ export function Home() {
               <div className="space-y-8 pt-2">
                 {[
                   {
-                    version: 'v5.0', label: 'Atual',
+                    version: 'v5.1', label: 'Atual',
+                    items: [
+                      '📐 Reorganização da Dashboard: layout em duas colunas no desktop com nível de lotação, shows e personagens agrupados à esquerda, e médias, atrações e contadores alinhados à direita (com ordem adaptada no mobile).',
+                      '🎭 Shows na Walt Disney World: grade de horários de shows agora disponível para os parques da Disney no painel do dia.',
+                      '🧚 Encontro com Personagens na WDW: exibição de filas e status de disponibilidade em tempo real e no histórico do dia para os encontros com personagens da Disney.',
+                      '✂️ Nomes Padronizados e Sessões Concluídas: títulos de shows mais limpos na grade e marcação visual em sessões cujo horário já passou no dia atual.',
+                      '📅 Calendário Atualizado: escala de cores para sessões de show ajustada para comportar volumes maiores por dia.',
+                      '🔗 Navegação Entre Parques: troca de parque mantém aba e intervalo escolhidos sem carregar parâmetros antigos indevidos.',
+                    ],
+                  },
+                  {
+                    version: 'v5.0', label: null,
                     items: [
                       '🎡 Nova Identidade — Parkometrics: o site ganhou nome, marca (com um trenzinho de montanha-russa subindo a curva), ícones e uma paleta de cores inspirada no uniforme do Beto Carrero.',
                       '🌗 Modo Claro e Escuro: alterne o tema pelo botão no topo; o site segue a preferência do seu sistema e lembra a sua escolha.',

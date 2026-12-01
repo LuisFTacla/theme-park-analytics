@@ -1,16 +1,12 @@
-//Dashboard.tsx
 import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useMemo, useEffect } from 'react';
 import { Radio, CalendarDays } from 'lucide-react';
-// import { LineChart as LineChartIcon } from 'lucide-react'; // ícone da aba "Validação do Modelo", oculta por ora
 import { clsx } from 'clsx';
 import { EvolutionChart } from '@/components/EvolutionChart';
 import { HeatmapGrid } from '@/components/HeatmapGrid';
 import { CalendarGrid } from '@/components/CalendarGrid';
-import { LiveRidesSection } from '@/components/LiveRidesSection';
-import { ShowsSchedule } from '@/components/ShowsSchedule';
+import { ParkDayOverview } from '@/components/ParkDayOverview';
 import { ParkMapAnimation } from '@/components/ParkMapAnimation';
-import { BacktestChart } from '@/components/BacktestChart';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { ParkMenu } from '@/components/ParkMenu';
 import { Skeleton } from '@/components/ui';
@@ -20,12 +16,10 @@ import { hasParkCoordinates } from '@/config/rideCoordinates';
 import { TZ_MAP, localDateStr } from '@/config/timezone';
 import type { TabId, HeatmapInterval, Park } from '@/types';
 import { trackEvent } from '@/services/analytics';
-// import { LiveStatus } from '@/components/LiveStatus';
 
 const TABS: { id: TabId; label: string; shortLabel: string; icon: React.ReactNode }[] = [
   { id: 'live', label: 'Hoje no Parque', shortLabel: 'Hoje', icon: <Radio size={14} /> },
   { id: 'calendar', label: 'Calendário de Lotação', shortLabel: 'Calendário', icon: <CalendarDays size={14} /> },
-  // Oculta até o forecast-service estar deployado — { id: 'validation', label: 'Validação do Modelo', icon: <LineChartIcon size={14} /> },
 ];
 
 /** Título definido no index.html — restaurado ao sair da página do parque. */
@@ -107,7 +101,10 @@ export function Dashboard() {
 
   // A data não acompanha a troca de parque (cada um tem seu fuso); a aba sim.
   const goToPark = (park: Park) => {
-    const query = tab === DEFAULT_TAB ? '' : `?tab=${tab}`;
+    const params = new URLSearchParams();
+    if (tab !== DEFAULT_TAB) params.set('tab', tab);
+    if (interval !== DEFAULT_INTERVAL) params.set('interval', String(interval));
+    const query = params.toString() ? `?${params.toString()}` : '';
     navigate(`/park/${park.park_id}${query}`, { state: { parkName: park.park_name } });
   };
 
@@ -188,6 +185,7 @@ export function Dashboard() {
               <input
                 id="dashboard-date"
                 type="date"
+                lang={navigator.language || 'pt-BR'}
                 value={date}
                 max={today}
                 onChange={e => selectDate(e.target.value)}
@@ -199,11 +197,14 @@ export function Dashboard() {
               />
             </div>
 
-            {/* Status ao vivo (apenas hoje) */}
-            {/* <LiveStatus parkId={parkId} date={date} today={today} /> */}
-
-            {/* Maiores filas: ao vivo (hoje) ou média + curva do dia (datas passadas) */}
-            <LiveRidesSection key={parkId} parkId={parkId} date={date} isToday={date === today} />
+            {/* Painel unificado */}
+            <ParkDayOverview
+              key={`overview-${parkId}-${date}`}
+              parkId={parkId}
+              timezone={tz}
+              date={date}
+              isToday={date === today}
+            />
 
             {/* Gráfico de evolução do dia */}
             <section className="animate-fade-up" style={{ animationDelay: '0.2s', opacity: 0 }}>
@@ -214,9 +215,6 @@ export function Dashboard() {
                 <EvolutionChart parkId={parkId} date={date} />
               </div>
             </section>
-
-            {/* Horários de shows do dia — some sozinho se não houver dado */}
-            <ShowsSchedule parkId={parkId} date={date} />
 
             {/* Heatmap de atrações */}
             <section className="animate-fade-up" style={{ animationDelay: '0.25s', opacity: 0 }}>
@@ -271,19 +269,6 @@ export function Dashboard() {
               📅 Calendário de Lotação Histórica
             </h2>
             <CalendarGrid key={parkId} parkId={parkId} />
-          </div>
-        )}
-
-        {/* ── Tab: Validação do Modelo ── */}
-        {tab === 'validation' && (
-          <div
-            className="bg-brand-card border border-brand-border rounded-2xl p-6 animate-fade-up"
-            style={{ opacity: 0 }}
-          >
-            <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase mb-6">
-              🔬 Validação do Modelo — Previsto vs. Real (2026)
-            </h2>
-            <BacktestChart parkId={parkId} />
           </div>
         )}
       </div>
