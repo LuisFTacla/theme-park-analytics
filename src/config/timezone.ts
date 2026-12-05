@@ -1,3 +1,4 @@
+// src/config/timezones.ts
 // Fuso horário por park_id — pode vir do backend também
 export const TZ_MAP: Record<number, string> = {
   319: 'America/Sao_Paulo', 2: 'Europe/London', 4: 'Europe/Paris',

@@ -1,3 +1,5 @@
+// src/pages/Dashboard.tsx
+
 import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useMemo, useEffect } from 'react';
 import { Radio, CalendarDays } from 'lucide-react';

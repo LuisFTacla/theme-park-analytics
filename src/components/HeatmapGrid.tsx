@@ -1,3 +1,5 @@
+// src/components/HeatmapGrid.tsx
+
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton, ErrorMessage, EmptyState } from '@/components/ui';
