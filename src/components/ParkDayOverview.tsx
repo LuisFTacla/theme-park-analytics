@@ -2,8 +2,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Clock, Activity, Layers, Users, Info, X,
-  ChevronDown, ChevronUp, Sparkles, RefreshCw, UserCheck,
+  ChevronDown, ChevronUp, Sparkles, RefreshCw, UserCheck, CalendarClock,
 } from 'lucide-react';
+import type {
+  HeatmapInterval,
+  ShowSession,
+  EntertainmentType,
+  MeetAndGreetSession,
+  ParkHourSlot,
+} from '@/types';
 import { clsx } from 'clsx';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
@@ -16,7 +23,6 @@ import { formatShowName, formatMeetAndGreetName } from '@/utils/formatTitle';
 import { TrendIndicator } from '@/components/TrendIndicator';
 import { RideDetailModal } from '@/components/RideDetailModal';
 import { PORTAL_DA_ESCURIDAO } from '@/config/showVenues';
-import type { HeatmapInterval, ShowSession, MeetAndGreetSession } from '@/types';
 
 interface Props {
   parkId: number;
@@ -27,6 +33,7 @@ interface Props {
 
 const TREND_INTERVAL: HeatmapInterval = 15;
 const REFRESH_MIN_DIFF_MINUTES = 10;
+const DISNEY_PARK_IDS = new Set([5, 6, 7, 8, 16, 17]);
 
 interface DailySeriesItem {
   data_local: string;
@@ -46,6 +53,12 @@ interface RideRowItem {
   name: string;
   value: number;
   operating: boolean;
+}
+
+interface GroupedShowItem {
+  nome: string;
+  sessions: ShowSession[];
+  entertainmentType: EntertainmentType;
 }
 
 type MetricInfoType = 'current' | 'accumulated' | null;
@@ -139,6 +152,27 @@ function parseMinutesFromTimeStr(timeStr: string): number | null {
   return hours * 60 + minutes;
 }
 
+function formatScheduleTypeLabel(scheduleType: string): string {
+  switch (scheduleType) {
+    case 'Operating':
+      return 'Funcionamento';
+    case 'Early Entry':
+      return 'Entrada Antecipada';
+    case 'Special Ticketed Event':
+      return 'Evento Especial';
+    default:
+      return scheduleType;
+  }
+}
+
+function resolveShowEntertainmentType(sessions: ShowSession[]): EntertainmentType {
+  if (sessions.some(s => s.entertainment_type === 'parade')) return 'parade';
+  if (sessions.some(s => s.entertainment_type === 'nighttime_spectacular')) {
+    return 'nighttime_spectacular';
+  }
+  return 'spot_show';
+}
+
 export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
   const [nowDate, setNowDate] = useState<Date>(() => new Date());
   const [lastDataAt, setLastDataAt] = useState<Date | null>(null);
@@ -210,6 +244,12 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     refetch: refetchMeetGreet,
   } = useQuery(() => api.getMeetAndGreet(parkId, date), [parkId, date, refreshNonce]);
 
+  const {
+    data: parkHours,
+    loading: loadingParkHours,
+    refetch: refetchParkHours,
+  } = useQuery(() => api.getParkHours(parkId, date), [parkId, date, refreshNonce]);
+
   useEffect(() => {
     if (isToday && liveRides) {
       setLastDataAt(new Date());
@@ -236,8 +276,24 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     refetchHeatmap?.();
     refetchShows?.();
     refetchMeetGreet?.();
+    refetchParkHours?.();
     setLastDataAt(new Date());
   };
+
+  const groupedParkHours = useMemo(() => {
+    if (!parkHours?.length) return [];
+    const byType = new Map<string, ParkHourSlot[]>();
+    for (const slot of parkHours) {
+      const list = byType.get(slot.schedule_type) ?? [];
+      list.push(slot);
+      byType.set(slot.schedule_type, list);
+    }
+    return [...byType.entries()].map(([scheduleType, slots]) => ({
+      scheduleType,
+      label: formatScheduleTypeLabel(scheduleType),
+      slots: [...slots].sort((a, b) => a.start_local.localeCompare(b.start_local)),
+    }));
+  }, [parkHours]);
 
   const parkClosedNow = isToday && !isParkOpenNow(parkId);
 
@@ -343,8 +399,8 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     return [...ridesList].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }, [ridesList, isExpanded]);
 
-  // 7. Shows agrupados por nome normalizado
-  const groupedShows = useMemo(() => {
+  // 7. Shows agrupados por nome normalizado e segmentados por tipo nos parques Disney
+  const groupedShows = useMemo<GroupedShowItem[]>(() => {
     if (!shows?.length) return [];
     const byName = new Map<string, ShowSession[]>();
     for (const s of shows) {
@@ -355,12 +411,36 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
       byName.set(displayName, list);
     }
     return [...byName.entries()]
-      .map(([nome, sessions]) => ({
-        nome,
-        sessions: [...sessions].sort((a, b) => a.periodo_de.localeCompare(b.periodo_de)),
-      }))
+      .map(([nome, sessions]) => {
+        const sorted = [...sessions].sort((a, b) => a.periodo_de.localeCompare(b.periodo_de));
+        return {
+          nome,
+          sessions: sorted,
+          entertainmentType: resolveShowEntertainmentType(sorted),
+        };
+      })
       .sort((a, b) => a.sessions[0].periodo_de.localeCompare(b.sessions[0].periodo_de));
   }, [shows]);
+
+  const isDisney = DISNEY_PARK_IDS.has(parkId) || parkId > 10000;
+
+  const showSections = useMemo(() => {
+    const nighttime: GroupedShowItem[] = [];
+    const parades: GroupedShowItem[] = [];
+    const spotShows: GroupedShowItem[] = [];
+
+    for (const item of groupedShows) {
+      if (item.entertainmentType === 'nighttime_spectacular') nighttime.push(item);
+      else if (item.entertainmentType === 'parade') parades.push(item);
+      else spotShows.push(item);
+    }
+
+    return [
+      { key: 'nighttime', title: 'Espetáculos Noturnos', items: nighttime },
+      { key: 'parades', title: 'Desfiles', items: parades },
+      { key: 'spot', title: 'Shows Pontuais', items: spotShows },
+    ].filter(sec => sec.items.length > 0);
+  }, [groupedShows]);
 
   const totalShowSessions = useMemo(
     () => groupedShows.reduce((acc, g) => acc + g.sessions.length, 0),
@@ -407,6 +487,44 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     return groupedMeetGreet.reduce((acc, g) => acc + g.sessions.length, 0);
   }, [groupedMeetGreet, hasWaitTimeMeetGreet]);
 
+  const renderShowRow = (g: GroupedShowItem) => {
+    const allStarted = isToday && g.sessions.every(s => isSessionStarted(s.periodo_de));
+    return (
+      <div
+        key={g.nome}
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-brand-card/60 border border-brand-border/70 rounded-lg px-3 py-2"
+      >
+        <span
+          className={clsx(
+            'font-body text-xs sm:text-sm font-medium transition-colors',
+            allStarted ? 'line-through text-brand-muted/70' : 'text-brand-text'
+          )}
+        >
+          {g.nome}
+        </span>
+        <div className="flex gap-1.5 flex-wrap">
+          {g.sessions.map((s, i) => {
+            const started = isSessionStarted(s.periodo_de);
+            return (
+              <span
+                key={i}
+                title={`${formatShowTime(s.periodo_de)}–${formatShowTime(s.periodo_ate)}`}
+                className={clsx(
+                  'w-13 text-center font-mono text-xs tabular-nums py-0.5 rounded-md transition-colors',
+                  started
+                    ? 'line-through text-brand-muted/60 bg-brand-bg/80 border border-brand-border/50'
+                    : 'text-brand-primary bg-brand-primary/10'
+                )}
+              >
+                {formatShowTime(s.periodo_de)}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const loading = (isToday && loadingLive) || loadingEvolution;
   const error = (isToday && errorLive) || errorEvolution;
 
@@ -429,6 +547,39 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     >
       {/* Linha superior: Status + Hora local 24h (somente hoje) + Última leitura & Refresh */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-brand-border/60">
+        {(loadingParkHours || groupedParkHours.length > 0) && (
+          <div className="bg-brand-bg/60 border border-brand-border/70 rounded-xl px-4 py-3">
+            <div className="flex items-center gap-2 text-xs font-display uppercase tracking-wider text-brand-muted mb-2">
+              <CalendarClock size={14} className="text-brand-primary shrink-0" />
+              <span>Horários do Parque</span>
+            </div>
+
+            {loadingParkHours ? (
+              <Skeleton className="h-8 w-full rounded-lg" />
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {groupedParkHours.map(group => (
+                  <div
+                    key={group.scheduleType}
+                    className="inline-flex flex-wrap items-center gap-2 bg-brand-card/70 border border-brand-border/70 rounded-lg px-3 py-1.5 text-xs"
+                  >
+                    <span className="font-display uppercase tracking-wider text-[11px] text-brand-muted">
+                      {group.label}:
+                    </span>
+                    {group.slots.map((slot, idx) => (
+                      <span
+                        key={`${slot.start_local}-${slot.end_local}-${idx}`}
+                        className="font-mono font-semibold text-brand-text tabular-nums bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded"
+                      >
+                        {formatShowTime(slot.start_local)}–{formatShowTime(slot.end_local)}
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <span
             className={clsx(
@@ -569,47 +720,26 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
               )}
             >
               <div className="overflow-hidden">
-                <div className="pt-2 border-t border-brand-border/50 space-y-2">
+                <div className="pt-2 border-t border-brand-border/50 space-y-3">
                   {loadingShows ? (
                     <Skeleton className="h-16 w-full rounded-lg" />
                   ) : groupedShows.length > 0 ? (
-                    groupedShows.map(g => {
-                      const allStarted = isToday && g.sessions.every(s => isSessionStarted(s.periodo_de));
-                      return (
-                        <div
-                          key={g.nome}
-                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-brand-card/60 border border-brand-border/70 rounded-lg px-3 py-2"
-                        >
-                          <span
-                            className={clsx(
-                              'font-body text-xs sm:text-sm font-medium transition-colors',
-                              allStarted ? 'line-through text-brand-muted/70' : 'text-brand-text'
-                            )}
-                          >
-                            {g.nome}
-                          </span>
-                          <div className="flex gap-1.5 flex-wrap">
-                            {g.sessions.map((s, i) => {
-                              const started = isSessionStarted(s.periodo_de);
-                              return (
-                                <span
-                                  key={i}
-                                  title={`${formatShowTime(s.periodo_de)}–${formatShowTime(s.periodo_ate)}`}
-                                  className={clsx(
-                                    'w-13 text-center font-mono text-xs tabular-nums py-0.5 rounded-md transition-colors',
-                                    started
-                                      ? 'line-through text-brand-muted/60 bg-brand-bg/80 border border-brand-border/50'
-                                      : 'text-brand-primary bg-brand-primary/10'
-                                  )}
-                                >
-                                  {formatShowTime(s.periodo_de)}
-                                </span>
-                              );
-                            })}
+                    isDisney ? (
+                      showSections.map(sec => (
+                        <div key={sec.key} className="space-y-1.5">
+                          <div className="font-display text-[11px] uppercase tracking-wider text-brand-muted px-1">
+                            {sec.title}
+                          </div>
+                          <div className="space-y-2">
+                            {sec.items.map(renderShowRow)}
                           </div>
                         </div>
-                      );
-                    })
+                      ))
+                    ) : (
+                      <div className="space-y-2">
+                        {groupedShows.map(renderShowRow)}
+                      </div>
+                    )
                   ) : (
                     <p className="text-xs font-body text-brand-muted">
                       Nenhum horário de show registrado para esta data.

@@ -1,3 +1,5 @@
+// src/services/analytics.ts
+
 import { getAnalyticsConsent } from '../components/PrivacyBanner';
 
 const SESSION_KEY = 'parkometrics_session';

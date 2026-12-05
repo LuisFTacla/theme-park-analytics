@@ -1,3 +1,5 @@
+// src/types/index.ts
+
 export interface Park {
   park_id: number;
   park_name: string;
@@ -28,6 +30,29 @@ export interface HeatmapDataPoint {
   minuto_bloco: number;
   wait_time_medio: number;
   label_tempo: string;
+}
+
+
+
+export interface ShowSession {
+  atracao_id: number;
+  nome: string;
+  periodo_de: string;
+  periodo_ate: string;
+  entertainment_type?: EntertainmentType;
+}
+
+// ─── Horários oficiais do parque (disney_park_hours) ────────────────────────
+
+export interface ParkHourSlot {
+  schedule_type: string;
+  schedule_date: string;
+  timezone: string;
+  resort_id?: string | null;
+  start_local: string; // "HH:MM:SS"
+  end_local: string;   // "HH:MM:SS"
+  start_utc: string;
+  end_utc: string;
 }
 
 // ─── Detalhe de uma atração (modal) ─────────────────────────────────────────
@@ -147,3 +172,5 @@ export interface ApiResponse<T> {
 export type HeatmapInterval = 5 | 10 | 15 | 30 | 60;
 
 export type TabId = 'live' | 'calendar' | 'validation';
+
+export type EntertainmentType = 'nighttime_spectacular' | 'parade' | 'spot_show';
