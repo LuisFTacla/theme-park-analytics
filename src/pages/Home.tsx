@@ -281,7 +281,7 @@ export function Home() {
                     },
                     {
                       name: '🗺️ Mapa de Filas Animado',
-                      desc: 'Mapa de satélite com um círculo por atração que cresce/encolhe ao longo do dia (Beto Carrero World).',
+                      desc: 'Mapa de satélite com um círculo por atração que cresce/encolhe ao longo do dia (Beto Carrero World, Walt Disney World e Disneyland Resort).',
                       logic: 'Coordenadas reais das atrações combinadas ao heatmap por bloco de tempo (5 a 60 min).',
                     },
                     {
@@ -366,7 +366,16 @@ export function Home() {
               <div className="space-y-8 pt-2">
                 {[
                   {
-                    version: 'v5.1', label: 'Atual',
+                    version: 'v5.2', label: 'Atual',
+                    items: [
+                      '🗺️ Mapa de Filas na Disneyland Resort: o mapa animado de satélite agora também está disponível para a Disneyland e a Disney California Adventure.',
+                      '🗂️ Menu de Parques por Resort: o menu lateral agora agrupa os parques por resort, com o Beto Carrero World no topo, seguido da Walt Disney World e da Disneyland Resort, cada um em sua própria seção com separador visual.',
+                      '⛶ Mapa em Tela Cheia: novo botão para expandir o mapa de filas ocupando todo o navegador, com o horário da animação em destaque e a lista de atrações com as filas atualizando conforme a animação avança — ordenada da maior para a menor fila ou em ordem alfabética (posição fixa), como preferir.',
+                      '⏱️ Granularidade Independente: o mapa de filas agora tem o seu próprio seletor de intervalo (1h, 30m, 15m, 10m, 5m), separado do heatmap — cada um mantém a sua escolha, inclusive no link compartilhado.',
+                    ],
+                  },
+                  {
+                    version: 'v5.1', label: null,
                     items: [
                       '📐 Reorganização da Dashboard: layout em duas colunas no desktop com nível de lotação, shows e personagens agrupados à esquerda, e médias, atrações e contadores alinhados à direita (com ordem adaptada no mobile).',
                       '🎭 Shows na Walt Disney World: grade de horários de shows agora disponível para os parques da Disney no painel do dia.',
