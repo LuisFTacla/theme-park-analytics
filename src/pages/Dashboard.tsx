@@ -37,7 +37,36 @@ const INTERVALS: { label: string; shortLabel: string; value: HeatmapInterval }[]
 
 const DEFAULT_TAB: TabId = 'live';
 const DEFAULT_INTERVAL: HeatmapInterval = 60;
+const DEFAULT_MAP_INTERVAL: HeatmapInterval = 60;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Botões de granularidade (1h, 30m, ...) — usados no heatmap e no mapa de filas, cada um com o seu valor. */
+function IntervalSelector({ value, onChange, label }: {
+  value: HeatmapInterval;
+  onChange: (value: HeatmapInterval) => void;
+  label: string;
+}) {
+  return (
+    <div className="flex gap-1" role="group" aria-label={label}>
+      {INTERVALS.map(opt => (
+        <button
+          key={opt.value}
+          onClick={() => onChange(opt.value)}
+          aria-pressed={value === opt.value}
+          className={clsx(
+            'px-3 py-1.5 rounded-lg text-xs font-mono border transition-all',
+            value === opt.value
+              ? 'bg-brand-button border-brand-button text-white'
+              : 'bg-brand-card border-brand-border text-brand-muted hover:text-brand-text'
+          )}
+        >
+          <span className="sm:hidden">{opt.shortLabel}</span>
+          <span className="hidden sm:inline">{opt.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function Dashboard() {
   const { parkId: parkIdStr } = useParams<{ parkId: string }>();
@@ -77,6 +106,10 @@ export function Dashboard() {
   const intervalParam = Number(searchParams.get('interval'));
   const interval = INTERVALS.find(o => o.value === intervalParam)?.value ?? DEFAULT_INTERVAL;
 
+  // O mapa de filas tem a própria granularidade, independente do heatmap (?mapInterval=15).
+  const mapIntervalParam = Number(searchParams.get('mapInterval'));
+  const mapInterval = INTERVALS.find(o => o.value === mapIntervalParam)?.value ?? DEFAULT_MAP_INTERVAL;
+
   // ── Rastreamento de Analytics (Observabilidade) ──
   useEffect(() => {
     if (!parkId) return;
@@ -100,12 +133,15 @@ export function Dashboard() {
   const selectDate = (value: string) => updateParams({ date: value && value !== today ? value : null }, true);
   const selectInterval = (value: HeatmapInterval) =>
     updateParams({ interval: value === DEFAULT_INTERVAL ? null : String(value) }, true);
+  const selectMapInterval = (value: HeatmapInterval) =>
+    updateParams({ mapInterval: value === DEFAULT_MAP_INTERVAL ? null : String(value) }, true);
 
   // A data não acompanha a troca de parque (cada um tem seu fuso); a aba sim.
   const goToPark = (park: Park) => {
     const params = new URLSearchParams();
     if (tab !== DEFAULT_TAB) params.set('tab', tab);
     if (interval !== DEFAULT_INTERVAL) params.set('interval', String(interval));
+    if (mapInterval !== DEFAULT_MAP_INTERVAL) params.set('mapInterval', String(mapInterval));
     const query = params.toString() ? `?${params.toString()}` : '';
     navigate(`/park/${park.park_id}${query}`, { state: { parkName: park.park_name } });
   };
@@ -224,23 +260,7 @@ export function Dashboard() {
                 <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase">
                   🌡️ Heatmap de Lotação por Atração
                 </h2>
-                <div className="flex gap-1">
-                  {INTERVALS.map(opt => (
-                    <button
-                      key={opt.value}
-                      onClick={() => selectInterval(opt.value)}
-                      className={clsx(
-                        'px-3 py-1.5 rounded-lg text-xs font-mono border transition-all',
-                        interval === opt.value
-                          ? 'bg-brand-button border-brand-button text-white'
-                          : 'bg-brand-card border-brand-border text-brand-muted hover:text-brand-text'
-                      )}
-                    >
-                      <span className="sm:hidden">{opt.shortLabel}</span>
-                      <span className="hidden sm:inline">{opt.label}</span>
-                    </button>
-                  ))}
-                </div>
+                <IntervalSelector value={interval} onChange={selectInterval} label="Granularidade do heatmap" />
               </div>
               <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
                 <HeatmapGrid parkId={parkId} date={date} interval={interval} />
@@ -250,11 +270,20 @@ export function Dashboard() {
             {/* Mapa animado de filas — renderizado dinamicamente para parques com coordenadas cadastradas */}
             {hasParkCoordinates(parkId) && (
               <section className="animate-fade-up" style={{ animationDelay: '0.3s', opacity: 0 }}>
-                <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase mb-4">
-                  🗺️ Mapa de Filas — {date.split('-').reverse().join('/')}
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase">
+                    🗺️ Mapa de Filas — {date.split('-').reverse().join('/')}
+                  </h2>
+                  <IntervalSelector value={mapInterval} onChange={selectMapInterval} label="Granularidade do mapa" />
+                </div>
                 <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
-                  <ParkMapAnimation key={parkId} parkId={parkId} date={date} interval={interval} />
+                  <ParkMapAnimation
+                    key={parkId}
+                    parkId={parkId}
+                    date={date}
+                    interval={mapInterval}
+                    intervalControl={<IntervalSelector value={mapInterval} onChange={selectMapInterval} label="Granularidade do mapa" />}
+                  />
                 </div>
               </section>
             )}

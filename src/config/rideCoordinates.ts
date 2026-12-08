@@ -17,6 +17,8 @@ const MAGIC_KINGDOM_PARK_ID = 6;
 const HOLLYWOOD_STUDIOS_PARK_ID = 7;
 const ANIMAL_KINGDOM_PARK_ID = 8;
 const BCW_PARK_ID = 319;
+const DISNEYLAND_PARK_ID = 16;
+const CALIFORNIA_ADVENTURE_PARK_ID = 17;
 
 // Centros aproximados dos parques — usados para centralizar o mapa inicialmente.
 // export const PARK_CENTERS: Record<number, LatLng> = {
@@ -34,6 +36,8 @@ export const PARK_VIEW_CONFIGS: Record<number, ParkViewConfig> = {
   [EPCOT_PARK_ID]:         { center: { lat: 28.3720,  lng: -81.5494 }, zoom: 16 }, // EPCOT (enorme por causa da lagoa)
   [HOLLYWOOD_STUDIOS_PARK_ID]: { center: { lat: 28.3575, lng: -81.5582 }, zoom: 16 }, // Hollywood Studios
   [ANIMAL_KINGDOM_PARK_ID]:    { center: { lat: 28.3587, lng: -81.5907 }, zoom: 16 }, // Animal Kingdom (espalhado)
+  [DISNEYLAND_PARK_ID]:        { center: { lat: 33.8125, lng: -117.9195 }, zoom: 16 }, // Disneyland Park (castelo no centro, Toontown ao norte)
+  [CALIFORNIA_ADVENTURE_PARK_ID]: { center: { lat: 33.8055, lng: -117.9200 }, zoom: 16 }, // Disney California Adventure (alongado leste-oeste)
 };
 
 const DEFAULT_VIEW: ParkViewConfig = PARK_VIEW_CONFIGS[BCW_PARK_ID];
@@ -138,8 +142,109 @@ const ANIMAL_KINGDOM_COORDINATES: Record<string, LatLng> = {
   'Wildlife Express Train':                              { lat: 28.36125, lng: -81.59135 },
 };
 
+// Disneyland Park (park_id 16). Nomes seguem o queue-times.com (mesma fonte do
+// histórico), incluindo variações sazonais/arquivadas, que dividem o local da
+// atração original (mesmo padrão de 'Jingle Cruise' no Magic Kingdom).
+// ATENÇÃO: coordenadas estimadas (não medidas no satélite) -- calibrar passando
+// o mouse sobre cada círculo no mapa e ajustando aqui.
+const DISNEYLAND_COORDINATES: Record<string, LatLng> = {
+  'Disneyland Railroad Main Street, U.S.A. Station': { lat: 33.8099702, lng: -117.9189795 },
+  'Disneyland Railroad': { lat: 33.8099568, lng: -117.9187435 },
+  'Disneyland Railroad - New Orleans Square': { lat: 33.8112360, lng: -117.9219568 },
+  'Disneyland Railroad - Mickey\'s Toontown': { lat: 33.8148551, lng: -117.9185826 },
+  'Disneyland Railroad - Tomorrowland': { lat: 33.8122522, lng: -117.9159272 },
+  'Jungle Cruise': { lat: 33.8108349, lng: -117.9200685 },
+  'Walt Disney\'s Enchanted Tiki Room': { lat: 33.8116505, lng: -117.9196125 },
+  'Indiana Jones\u2122 Adventure': { lat: 33.8104159, lng: -117.9207283 },
+  'Adventureland Treehouse inspired by Walt Disney\u2019s Swiss Family Robinson': { lat: 33.8112271, lng: -117.9205084 },
+  'Adventureland Treehouse inspired by Walt Disney\'s Swiss Family Robinson': { lat: 33.8112271, lng: -117.9205084 },
+  'Pirates of the Caribbean': { lat: 33.8112538, lng: -117.9208732 },
+  'Haunted Mansion': { lat: 33.8117307, lng: -117.9221982 },
+  'Haunted Mansion Holiday': { lat: 33.8117307, lng: -117.9221982 },
+  '[Archived] Haunted Mansion': { lat: 33.8117307, lng: -117.9221982 },
+  'Tiana\'s Bayou Adventure': { lat: 33.8121363, lng: -117.9228795 },
+  'The Many Adventures of Winnie the Pooh': { lat: 33.8126043, lng: -117.9232228 },
+  'Big Thunder Mountain Railroad': { lat: 33.8127113, lng: -117.9204118 },
+  'Mark Twain Riverboat': { lat: 33.8120962, lng: -117.9207015 },
+  'Sailing Ship Columbia': { lat: 33.8124350, lng: -117.9206800 },
+  'Davy Crockett\'s Explorer Canoes': { lat: 33.8125152, lng: -117.9221016 },
+  'Pirate\'s Lair on Tom Sawyer Island': { lat: 33.8120784, lng: -117.9212487 },
+  'Star Wars: Rise of the Resistance': { lat: 33.8139281, lng: -117.9232764 },
+  'Millennium Falcon: Smugglers Run': { lat: 33.8150379, lng: -117.9212648 },
+  'King Arthur Carrousel': { lat: 33.8133843, lng: -117.9190010 },
+  'Peter Pan\'s Flight': { lat: 33.8130946, lng: -117.9188454 },
+  'Snow White\'s Enchanted Wish': { lat: 33.8130902, lng: -117.9191780 },
+  'Mr. Toad\'s Wild Ride': { lat: 33.8132907, lng: -117.9187381 },
+  'Pinocchio\'s Daring Journey': { lat: 33.8132952, lng: -117.9193121 },
+  'Alice in Wonderland': { lat: 33.8132239, lng: -117.9184002 },
+  'Mad Tea Party': { lat: 33.8134913, lng: -117.9182929 },
+  'Dumbo the Flying Elephant': { lat: 33.8136830, lng: -117.9189366 },
+  'Casey Jr. Circus Train': { lat: 33.8137543, lng: -117.9193014 },
+  'Storybook Land Canal Boats': { lat: 33.8138211, lng: -117.9181480 },
+  '"it\'s a small world"': { lat: 33.8145744, lng: -117.9178423 },
+  '"it\'s a small world" Holiday': { lat: 33.8145744, lng: -117.9178423 },
+  '[Archived] "it\'s a small world"': { lat: 33.8145744, lng: -117.9178423 },
+  'Matterhorn Bobsleds': { lat: 33.8130367, lng: -117.9178101 },
+  'Mickey & Minnie\'s Runaway Railway': { lat: 33.8155148, lng: -117.9183841 },
+  'Roger Rabbit\'s Car Toon Spin': { lat: 33.8152251, lng: -117.9180676 },
+  'Chip \'n\' Dale\'s GADGETcoaster': { lat: 33.8152741, lng: -117.9194838 },
+  'Space Mountain': { lat: 33.8109998, lng: -117.9175365 },
+  'Star Tours - The Adventures Continue': { lat: 33.8119402, lng: -117.9180461 },
+  'Star Tours \u2013 The Adventures Continue': { lat: 33.8119402, lng: -117.9180461 },
+  'Buzz Lightyear Astro Blasters': { lat: 33.8123013, lng: -117.9179925 },
+  'Astro Orbitor': { lat: 33.8121141, lng: -117.9183197 },
+  'Astro Orbiter': { lat: 33.8121141, lng: -117.9183197 },
+  'Disneyland Monorail': { lat: 33.8128361, lng: -117.9167479 },
+  'Autopia': { lat: 33.8124706, lng: -117.9164743 },
+  'Finding Nemo Submarine Voyage': { lat: 33.8127648, lng: -117.9170376 },
+};
+
+// Disney California Adventure Park (park_id 17). Mesma observação de calibração
+// do Disneyland. Cars Land (sudeste), Pixar Pier/Paradise Gardens (oeste),
+// Hollywood Land e Avengers Campus (leste), Grizzly Peak (noroeste).
+// Âncoras confirmadas na Wikipédia: Radiator Springs Racers, Incredicoaster,
+// Toy Story Midway Mania! e Soarin' (Grizzly Peak Airfield).
+const CALIFORNIA_ADVENTURE_COORDINATES: Record<string, LatLng> = {
+  'Radiator Springs Racers': { lat: 33.8052052, lng: -117.9186362 },
+  'Luigi\'s Joy to the Whirl': { lat: 33.8057223, lng: -117.9181319 },
+  'Luigi\'s Rollickin\' Roadsters': { lat: 33.8057223, lng: -117.9181319 },
+  '[Archived] Luigi\'s Rollickin\' Roadsters': { lat: 33.8057223, lng: -117.9181319 },
+  '[Archived] Luigi\'s Honkin\' Haul-O-Ween': { lat: 33.8057223, lng: -117.9181319 },
+  'Mater\'s Jingle Jamboree': { lat: 33.8064533, lng: -117.9191512 },
+  'Mater\'s Junkyard Jamboree': { lat: 33.8064533, lng: -117.9191512 },
+  '[Archived] Mater\'s Junkyard Jamboree': { lat: 33.8064533, lng: -117.9191512 },
+  '[Archived] Mater\'s Graveyard JamBOOree': { lat: 33.8064533, lng: -117.9191512 },
+  'Monsters, Inc. Mike & Sulley to the Rescue!': { lat: 33.8081828, lng: -117.9174185 },
+  'Mickey\'s PhilharMagic': { lat: 33.8080179, lng: -117.9181480 },
+  'Guardians of the Galaxy - Mission: BREAKOUT!': { lat: 33.8066539, lng: -117.9170215 },
+  'Guardians of the Galaxy \u2013 Mission: BREAKOUT!': { lat: 33.8066539, lng: -117.9170215 },
+  '[Archived] Guardians of the Galaxy - Monsters After Dark': { lat: 33.8066539, lng: -117.9170215 },
+  'WEB SLINGERS: A Spider-Man Adventure': { lat: 33.8069882, lng: -117.9187059 },
+  'Grizzly River Run': { lat: 33.8074562, lng: -117.9208785 },
+  'Redwood Creek Challenge Trail': { lat: 33.8069526, lng: -117.9215920 },
+  'Soarin\u2019 Across America': { lat: 33.8084101, lng: -117.9200363 },
+  'Soarin\' Across America': { lat: 33.8084101, lng: -117.9200363 },
+  'Soarin\' Over California': { lat: 33.8084101, lng: -117.9200363 },
+  '[Archived] Soarin\' Over California': { lat: 33.8084101, lng: -117.9200363 },
+  'Goofy\'s Sky School': { lat: 33.8063998, lng: -117.9231530 },
+  'Jumpin\' Jellyfish': { lat: 33.8060076, lng: -117.9227561 },
+  'Silly Symphony Swings': { lat: 33.8056733, lng: -117.9226971 },
+  'Golden Zephyr': { lat: 33.8059764, lng: -117.9223108 },
+  'The Little Mermaid - Ariel\'s Undersea Adventure': { lat: 33.8063686, lng: -117.9214579 },
+  'Incredicoaster': { lat: 33.8046079, lng: -117.9204923 },
+  'Toy Story Midway Mania!': { lat: 33.8045723, lng: -117.9217046 },
+  'Pixar Pal-A-Round - Swinging': { lat: 33.8051785, lng: -117.9222304 },
+  'Pixar Pal-A-Round \u2013 Non-Swinging': { lat: 33.8051785, lng: -117.9222304 },
+  'Pixar Pal-A-Round - Non-Swinging': { lat: 33.8051785, lng: -117.9222304 },
+  'Inside Out Emotional Whirlwind': { lat: 33.8052320, lng: -117.9229116 },
+  'Jessie\'s Critter Carousel': { lat: 33.8045411, lng: -117.9212111 },
+  'Games of Pixar Pier': { lat: 33.8047550, lng: -117.9226220 },
+};
+
 export const RIDE_COORDINATES_BY_PARK: Record<number, Record<string, LatLng>> = {
   [BCW_PARK_ID]:               BCW_COORDINATES,
+  [DISNEYLAND_PARK_ID]:        DISNEYLAND_COORDINATES,
+  [CALIFORNIA_ADVENTURE_PARK_ID]: CALIFORNIA_ADVENTURE_COORDINATES,
   [MAGIC_KINGDOM_PARK_ID]:     MAGIC_KINGDOM_COORDINATES,
   [EPCOT_PARK_ID]:             EPCOT_COORDINATES,
   [HOLLYWOOD_STUDIOS_PARK_ID]: HOLLYWOOD_STUDIOS_COORDINATES,

@@ -94,6 +94,7 @@ export function ParkMenu({ currentParkId, onSelectPark }: Props) {
                   onSelectPark(park);
                 }}
                 listClassName="flex-1"
+                grouped
               />
             </div>
 
