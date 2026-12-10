@@ -55,6 +55,18 @@ export interface ParkHourSlot {
   end_utc: string;
 }
 
+// ─── Capacidades do parque (GET /parks/:id/features) ────────────────────────
+
+export interface ParkFeatures {
+  source: 'bcw' | 'disney' | 'wiki' | 'none';
+  /** 'sessions' = horários de sessão; 'queue' = fila (Disney US); 'none' = sem meet & greet. */
+  meet_and_greet: 'sessions' | 'queue' | 'none';
+  /** Shows em seções (noturnos, desfiles, pontuais, ...) em vez de lista única. */
+  show_sections: boolean;
+  /** Há horários oficiais de funcionamento em /hours. */
+  has_hours: boolean;
+}
+
 // ─── Detalhe de uma atração (modal) ─────────────────────────────────────────
 
 export interface RideStats {
@@ -173,4 +185,9 @@ export type HeatmapInterval = 5 | 10 | 15 | 30 | 60;
 
 export type TabId = 'live' | 'calendar' | 'validation';
 
-export type EntertainmentType = 'nighttime_spectacular' | 'parade' | 'spot_show';
+export type EntertainmentType =
+  | 'nighttime_spectacular'
+  | 'parade'
+  | 'spot_show'
+  | 'keeper_talk' // bloco "Keeper Talks"
+  | 'activity';   // bloco "Atividades"
