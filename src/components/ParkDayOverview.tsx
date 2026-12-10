@@ -1,4 +1,4 @@
-//src/components/ParkDayOverview.tsx
+// src/components/ParkDayOverview.tsx
 import { useEffect, useMemo, useState } from 'react';
 import {
   Clock, Activity, Layers, Users, Info, X,
@@ -16,7 +16,12 @@ import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton, ErrorMessage } from '@/components/ui';
 import { waitTimeColor, minutesFromTimeLabel } from '@/utils';
-import { isParkOpenNow } from '@/utils/parkSchedule';
+import {
+  isParkOpenNow,
+  isOpenAccordingToHours,
+  buildOperatingWindows,
+  isClockInsideWindows,
+} from '@/utils/parkSchedule';
 import { computeTrend, type TrendPoint } from '@/utils/trend';
 import { trimToOperatingHours, toOperatingMinutes } from '@/utils/operatingHours';
 import { formatShowName, formatMeetAndGreetName } from '@/utils/formatTitle';
@@ -33,7 +38,6 @@ interface Props {
 
 const TREND_INTERVAL: HeatmapInterval = 15;
 const REFRESH_MIN_DIFF_MINUTES = 10;
-const DISNEY_PARK_IDS = new Set([5, 6, 7, 8, 16, 17]);
 
 interface DailySeriesItem {
   data_local: string;
@@ -160,6 +164,8 @@ function formatScheduleTypeLabel(scheduleType: string): string {
       return 'Entrada Antecipada';
     case 'Special Ticketed Event':
       return 'Evento Especial';
+    case 'Private Event':
+      return 'Evento Privado';
     default:
       return scheduleType;
   }
@@ -170,7 +176,15 @@ function resolveShowEntertainmentType(sessions: ShowSession[]): EntertainmentTyp
   if (sessions.some(s => s.entertainment_type === 'nighttime_spectacular')) {
     return 'nighttime_spectacular';
   }
+  if (sessions.some(s => s.entertainment_type === 'keeper_talk')) return 'keeper_talk';
+  if (sessions.some(s => s.entertainment_type === 'activity')) return 'activity';
   return 'spot_show';
+}
+
+/** Dia anterior (YYYY-MM-DD), sem depender do fuso do navegador. */
+function previousDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
 export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
@@ -250,6 +264,25 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     refetch: refetchParkHours,
   } = useQuery(() => api.getParkHours(parkId, date), [parkId, date, refreshNonce]);
 
+  // Horários do dia anterior só de madrugada: um fechamento à 01h pertence ao
+  // dia operacional que começou na véspera.
+  const { data: prevParkHours } = useQuery(
+    () => api.getParkHours(parkId, previousDate(date)),
+    [parkId, date],
+    { enabled: isToday && currentParkMinutes < 6 * 60 }
+  );
+
+  // O que cada parque suporta (seções de shows, meet & greet, horários) vem da API.
+  const { data: features, loading: loadingFeatures } = useQuery(
+    () => api.getParkFeatures(parkId),
+    [parkId]
+  );
+
+  const operatingWindows = useMemo(
+    () => buildOperatingWindows(parkHours),
+    [parkHours]
+  );
+
   useEffect(() => {
     if (isToday && liveRides) {
       setLastDataAt(new Date());
@@ -295,7 +328,12 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     }));
   }, [parkHours]);
 
-  const parkClosedNow = isToday && !isParkOpenNow(parkId);
+  // Com horários oficiais, vale o horário; sem eles, cai na regra de reserva.
+  const openByHours = useMemo(
+    () => isOpenAccordingToHours([...(parkHours ?? []), ...(prevParkHours ?? [])], nowDate),
+    [parkHours, prevParkHours, nowDate]
+  );
+  const parkClosedNow = isToday && (openByHours === null ? !isParkOpenNow(parkId) : !openByHours);
 
   // 1. Média geral no momento (apenas atrações abertas agora)
   const currentAvg = useMemo<number | null>(() => {
@@ -305,13 +343,15 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     return active.reduce((sum, r) => sum + r.wait_time, 0) / active.length;
   }, [isToday, parkClosedNow, liveRides]);
 
-  // 2. Média acumulada do dia (histórico/curva do dia selecionado)
+  // 2. Média acumulada do dia (apenas pontos dentro do horário oficial de operação)
   const accumulatedAvg = useMemo<number | null>(() => {
     if (!evolution?.length) return null;
-    const validPoints = evolution.filter(p => p.wait_time > 0);
+    const validPoints = evolution.filter(
+      p => p.wait_time > 0 && isClockInsideWindows(p.horario, operatingWindows)
+    );
     if (!validPoints.length) return null;
     return validPoints.reduce((sum, p) => sum + p.wait_time, 0) / validPoints.length;
-  }, [evolution]);
+  }, [evolution, operatingWindows]);
 
   // 3. Status do parque
   const parkStatus = useMemo<{ label: string; isOpen: boolean }>(() => {
@@ -335,12 +375,13 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     [accumulatedAvg, dailySeries, date]
   );
 
-  // 5. Série por atração para cálculo de tendência
+  // 5. Série por atração para cálculo de tendência (respeitando janela operacional)
   const seriesByRide = useMemo(() => {
     const raw = new Map<string, TrendPoint[]>();
     if (!heatmap) return raw;
     for (const point of heatmap) {
       if (point.wait_time_medio <= 0) continue;
+      if (!isClockInsideWindows(point.label_tempo, operatingWindows)) continue;
       const list = raw.get(point.name) ?? [];
       list.push({
         minutesFromMidnight: toOperatingMinutes(minutesFromTimeLabel(point.label_tempo)),
@@ -353,7 +394,7 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
       map.set(name, trimToOperatingHours(series, p => p.waitTime));
     }
     return map;
-  }, [heatmap]);
+  }, [heatmap, operatingWindows]);
 
   // 6. Lista unificada de atrações (momento se hoje; acumulado se dia passado)
   const ridesList = useMemo<RideRowItem[]>(() => {
@@ -369,6 +410,7 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     if (!heatmap) return [];
     const byName = new Map<string, { soma: number; blocos: number }>();
     for (const point of heatmap) {
+      if (!isClockInsideWindows(point.label_tempo, operatingWindows)) continue;
       const acc = byName.get(point.name) ?? { soma: 0, blocos: 0 };
       if (point.wait_time_medio > 0) {
         acc.soma += point.wait_time_medio;
@@ -381,7 +423,7 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
       value: blocos > 0 ? soma / blocos : 0,
       operating: blocos > 0,
     }));
-  }, [isToday, parkClosedNow, liveRides, heatmap]);
+  }, [isToday, parkClosedNow, liveRides, heatmap, operatingWindows]);
 
   const rideCounts = useMemo(() => {
     const open = ridesList.filter(r => r.operating).length;
@@ -399,7 +441,7 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
     return [...ridesList].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }, [ridesList, isExpanded]);
 
-  // 7. Shows agrupados por nome normalizado e segmentados por tipo nos parques Disney
+  // 7. Shows agrupados por nome normalizado e segmentados por tipo nos parques com seções
   const groupedShows = useMemo<GroupedShowItem[]>(() => {
     if (!shows?.length) return [];
     const byName = new Map<string, ShowSession[]>();
@@ -422,16 +464,20 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
       .sort((a, b) => a.sessions[0].periodo_de.localeCompare(b.sessions[0].periodo_de));
   }, [shows]);
 
-  const isDisney = DISNEY_PARK_IDS.has(parkId) || parkId > 10000;
+  const hasShowSections = features?.show_sections ?? false;
 
   const showSections = useMemo(() => {
     const nighttime: GroupedShowItem[] = [];
     const parades: GroupedShowItem[] = [];
     const spotShows: GroupedShowItem[] = [];
+    const keeperTalks: GroupedShowItem[] = [];
+    const activities: GroupedShowItem[] = [];
 
     for (const item of groupedShows) {
       if (item.entertainmentType === 'nighttime_spectacular') nighttime.push(item);
       else if (item.entertainmentType === 'parade') parades.push(item);
+      else if (item.entertainmentType === 'keeper_talk') keeperTalks.push(item);
+      else if (item.entertainmentType === 'activity') activities.push(item);
       else spotShows.push(item);
     }
 
@@ -439,6 +485,8 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
       { key: 'nighttime', title: 'Espetáculos Noturnos', items: nighttime },
       { key: 'parades', title: 'Desfiles', items: parades },
       { key: 'spot', title: 'Shows Pontuais', items: spotShows },
+      { key: 'keeper', title: 'Keeper Talks', items: keeperTalks },
+      { key: 'activities', title: 'Atividades', items: activities },
     ].filter(sec => sec.items.length > 0);
   }, [groupedShows]);
 
@@ -721,10 +769,10 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
             >
               <div className="overflow-hidden">
                 <div className="pt-2 border-t border-brand-border/50 space-y-3">
-                  {loadingShows ? (
+                  {loadingShows || loadingFeatures ? (
                     <Skeleton className="h-16 w-full rounded-lg" />
                   ) : groupedShows.length > 0 ? (
-                    isDisney ? (
+                    hasShowSections ? (
                       showSections.map(sec => (
                         <div key={sec.key} className="space-y-1.5">
                           <div className="font-display text-[11px] uppercase tracking-wider text-brand-muted px-1">
@@ -1057,7 +1105,7 @@ export function ParkDayOverview({ parkId, timezone, date, isToday }: Props) {
             <p className="font-body text-sm text-brand-muted leading-relaxed">
               {metricInfo === 'current'
                 ? 'Calcula a média de tempo de espera considerando exclusivamente as atrações que estão abertas e com fila ativa neste exato momento, ignorando o histórico anterior do dia.'
-                : 'Calcula a média de todas as medições de fila registradas ao longo de todo o dia operacional selecionado, refletindo o comportamento geral do parque na data.'}
+                : 'Calcula a média de todas as medições de fila registradas dentro do horário de operação do dia selecionado, refletindo o comportamento geral do parque na data.'}
             </p>
           </div>
         </div>

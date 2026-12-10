@@ -6,6 +6,7 @@ import type {
   ShowSession,
   MeetAndGreetSession,
   ParkHourSlot,
+  ParkFeatures,
 } from '@/types';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
@@ -136,4 +137,7 @@ export const api = {
 
   getParkHours: (parkId: number, date: string) =>
     get<ParkHourSlot[]>(`/parks/${parkId}/hours?date=${date}`),
+
+  getParkFeatures: (parkId: number) =>
+    get<ParkFeatures>(`/parks/${parkId}/features`),
 };

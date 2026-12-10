@@ -4,6 +4,7 @@ import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton, ErrorMessage, EmptyState } from '@/components/ui';
 import { waitTimeColor, minutesFromTimeLabel, WAIT_TIME_BANDS } from '@/utils';
+import { buildOperatingWindows, isClockInsideWindows } from '@/utils/parkSchedule';
 import { useTheme } from '@/hooks/useTheme';
 import { buildTimeColumnLayout, fitCellWidth } from '@/utils/heatmapLayout';
 import { useElementWidth } from '@/hooks/useElementWidth';
@@ -40,17 +41,28 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
   // Sem show pra esse parque/dia, `shows` fica vazio e nada é destacado --
   // não precisa de tratamento especial pros parques que não são o BCW.
   const { data: shows } = useQuery(() => api.getShows(parkId, date), [parkId, date]);
+  const { data: parkHours } = useQuery(() => api.getParkHours(parkId, date), [parkId, date]);
   const { colors } = useTheme();
   const [containerRef, containerWidth] = useElementWidth<HTMLDivElement>();
 
+  const operatingWindows = useMemo(
+    () => buildOperatingWindows(parkHours),
+    [parkHours]
+  );
+
   const { rides, times, matrix } = useMemo(() => {
     if (!data?.length) return { rides: [], times: [], matrix: {} };
+
+    const scheduledData = data.filter(d =>
+      isClockInsideWindows(d.label_tempo, operatingWindows)
+    );
+    if (!scheduledData.length) return { rides: [], times: [], matrix: {} };
 
     const rideSet = new Set<string>();
     const timeSet = new Set<string>();
     const map: Record<string, Record<string, number | null>> = {};
 
-    for (const d of data) {
+    for (const d of scheduledData) {
       rideSet.add(d.name);
       timeSet.add(d.label_tempo);
       if (!map[d.name]) map[d.name] = {};
@@ -84,14 +96,14 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
 
     // --- RECORTE DINÂMICO DOS HORÁRIOS OPERACIONAIS ---
     // Descobre o primeiro horário onde pelo menos uma atração possui dado válido (diferente de null)
-    const firstActiveIndex = times.findIndex(t => 
+    const firstActiveIndex = times.findIndex(t =>
       rides.some(r => matrix[r]?.[t] !== null)
     );
 
     if (firstActiveIndex !== -1) {
       // Adiciona uma folga de 1 slot antes (se houver) para o gráfico não cortar de forma muito seca
       const startIndex = Math.max(0, firstActiveIndex - 1);
-      
+
       // Descobre o último horário com atividade (de trás para frente)
       let lastActiveIndex = times.length - 1;
       for (let i = times.length - 1; i >= 0; i--) {
@@ -108,7 +120,7 @@ export function HeatmapGrid({ parkId, date, interval }: Props) {
     // --------------------------------------------------
 
     return { rides, times, matrix };
-  }, [data]);
+  }, [data, operatingWindows]);
 
   // Shows que têm cor definida (exclui o Portal da Escuridão, que não é um
   // show com sessões) e apareceram nesse dia, ordenados pela ordem canônica

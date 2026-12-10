@@ -1,6 +1,6 @@
 // src/components/EvolutionChart.tsx
 
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { Skeleton, ErrorMessage, EmptyState } from '@/components/ui';
@@ -8,6 +8,7 @@ import { waitTimeGradientDefs } from '@/components/waitTimeGradientDefs';
 import { waitTimeGradientCss } from '@/utils/waitTimeColorScale';
 import { pickHourlyTicks, minutesFromTimeLabel } from '@/utils';
 import { trimToOperatingHours } from '@/utils/operatingHours';
+import { buildOperatingWindows, isClockInsideWindows } from '@/utils/parkSchedule';
 import {
   ResponsiveContainer, ComposedChart, Area, Line,
   XAxis, YAxis, CartesianGrid, Tooltip,
@@ -38,13 +39,28 @@ export function EvolutionChart({ parkId, date }: Props) {
     [parkId]
   );
 
+  const { data: parkHours } = useQuery(
+    () => api.getParkHours(parkId, date),
+    [parkId, date]
+  );
+
+  const operatingWindows = useMemo(
+    () => buildOperatingWindows(parkHours),
+    [parkHours]
+  );
+
+  const scheduledData = useMemo(
+    () => (data ?? []).filter(d => isClockInsideWindows(d.horario, operatingWindows)),
+    [data, operatingWindows]
+  );
+
   if (loading) return <Skeleton className="h-56 w-full" />;
   if (error)   return <ErrorMessage message={error} />;
-  if (!data?.length) return <EmptyState message={`Sem dados para ${date}`} />;
+  if (!scheduledData.length) return <EmptyState message={`Sem dados para ${date}`} />;
 
   // Corta a cauda da madrugada (ex: Extra Magic Hours da noite anterior) e
   // apara zeros nas pontas — ver utils/operatingHours.ts
-  const trimmedData = trimToOperatingHours(data, d => d.wait_time);
+  const trimmedData = trimToOperatingHours(scheduledData, d => d.wait_time);
   if (!trimmedData.length) return <EmptyState message={`Sem dados para ${date}`} />;
 
   // Um rótulo por hora no eixo X para não poluir
