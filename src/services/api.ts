@@ -7,6 +7,7 @@ import type {
   MeetAndGreetSession,
   ParkHourSlot,
   ParkFeatures,
+  HomeSummaryResponse,
 } from '@/types';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? '/api';
@@ -86,6 +87,9 @@ async function fetchJson<T>(path: string): Promise<T> {
 }
 
 export const api = {
+  getHomeSummary: () =>
+    get<HomeSummaryResponse>('/home/summary'),
+
   getParks: () =>
     get<Park[]>('/parks'),
 

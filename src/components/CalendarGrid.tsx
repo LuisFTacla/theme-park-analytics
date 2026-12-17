@@ -14,25 +14,87 @@ interface Props {
 
 type Metric = 'wait' | 'shows';
 
+interface ShowBand {
+  label: string;
+  upTo: number;
+  color: string;
+}
+
 const METRICS: { id: Metric; label: string }[] = [
   { id: 'wait',  label: 'Tempo de fila' },
   { id: 'shows', label: 'Sessões de show' },
 ];
 
-// Escala sequencial (tons do roxo da paleta). Tons claros pra manter o
-// texto preto legível dentro da célula.
-const SHOW_SESSION_BANDS = [
-  { label: 'Até 9',   upTo: 10,       color: '#F3E8FF' },
-  { label: '10–19',   upTo: 20,       color: '#E9D5FF' },
-  { label: '20–39',   upTo: 40,       color: '#D8B4FE' },
-  { label: '40+',     upTo: Infinity, color: '#C084FC' },
-] as const;
+// Paleta sequencial roxa (tons claros para manter o texto preto legível).
+const SHOW_COLORS = ['#F3E8FF', '#E9D5FF', '#D8B4FE', '#C084FC'] as const;
 
-function showSessionsColor(sessions: number): string {
-  return (SHOW_SESSION_BANDS.find(b => sessions < b.upTo) ?? SHOW_SESSION_BANDS[SHOW_SESSION_BANDS.length - 1]).color;
+function buildShowSessionBands(days: DailyAverage[]): ShowBand[] {
+  const counts = days
+    .map(d => d.show_sessions)
+    .filter((v): v is number => v != null && v > 0);
+
+  if (!counts.length) return [];
+
+  const min = Math.min(...counts);
+  const max = Math.max(...counts);
+
+  if (min === max) {
+    return [{ label: `${min}`, upTo: Infinity, color: SHOW_COLORS[2] }];
+  }
+
+  const span = max - min;
+  // Se houver poucos valores distintos (ex.: 2 ou 3), cria 1 faixa por valor
+  if (span < SHOW_COLORS.length) {
+    const distinct = [...new Set(counts)].sort((a, b) => a - b);
+    return distinct.map((val, idx) => {
+      const colorIdx = Math.round((idx / Math.max(distinct.length - 1, 1)) * (SHOW_COLORS.length - 1));
+      return {
+        label: String(val),
+        upTo: idx === distinct.length - 1 ? Infinity : val + 1,
+        color: SHOW_COLORS[colorIdx],
+      };
+    });
+  }
+
+  const step = (span + 1) / SHOW_COLORS.length;
+  const bands: ShowBand[] = [];
+  let prevEnd = min - 1;
+
+  for (let i = 0; i < SHOW_COLORS.length; i++) {
+    const isLast = i === SHOW_COLORS.length - 1;
+    const rawEnd = isLast ? max : Math.max(prevEnd + 1, Math.round(min + step * (i + 1) - 1));
+    const start = prevEnd + 1;
+    const end = isLast ? max : Math.min(rawEnd, max - (SHOW_COLORS.length - 1 - i));
+
+    bands.push({
+      label: start === end ? `${start}` : `${start}–${end}`,
+      upTo: isLast ? Infinity : end + 1,
+      color: SHOW_COLORS[i],
+    });
+    prevEnd = end;
+  }
+
+  return bands;
 }
 
-function MonthCard({ days, month, year, metric }: { days: DailyAverage[]; month: number; year: number; metric: Metric }) {
+function showSessionsColor(sessions: number, bands: ShowBand[]): string {
+  if (!bands.length) return SHOW_COLORS[0];
+  return (bands.find(b => sessions < b.upTo) ?? bands[bands.length - 1]).color;
+}
+
+function MonthCard({
+  days,
+  month,
+  year,
+  metric,
+  showBands,
+}: {
+  days: DailyAverage[];
+  month: number;
+  year: number;
+  metric: Metric;
+  showBands: ShowBand[];
+}) {
   const { colors } = useTheme();
   const CELL = 42; // px
   const GAP  = 3;
@@ -122,7 +184,7 @@ function MonthCard({ days, month, year, metric }: { days: DailyAverage[]; month:
               }
               return (
                 <g key={`${wi}-${di}`}>
-                  <rect x={x} y={y} width={CELL} height={CELL} rx={6} ry={6} fill={showSessionsColor(day.show_sessions)}>
+                  <rect x={x} y={y} width={CELL} height={CELL} rx={6} ry={6} fill={showSessionsColor(day.show_sessions, showBands)}>
                     <title>{title}</title>
                   </rect>
                   {dayLabel('#000', 0.6)}
@@ -182,6 +244,12 @@ export function CalendarGrid({ parkId }: Props) {
 
   const hasShowData = useMemo(() => !!data?.data.some(d => d.show_sessions != null), [data]);
   const activeMetric: Metric = hasShowData ? metric : 'wait';
+
+  // Calibra as faixas de cor de shows usando apenas o histórico deste parque
+  const showSessionBands = useMemo(
+    () => buildShowSessionBands(data?.data ?? []),
+    [data]
+  );
 
   const monthlyData = useMemo(() => {
     if (!data?.data.length) return [];
@@ -268,7 +336,7 @@ export function CalendarGrid({ parkId }: Props) {
         ) : (
           <>
             <span>Sessões de show por dia:</span>
-            {SHOW_SESSION_BANDS.map(({ label, color }) => (
+            {showSessionBands.map(({ label, color }) => (
               <span key={label} className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm inline-block" style={{ background: color }} />
                 {label}
@@ -285,7 +353,14 @@ export function CalendarGrid({ parkId }: Props) {
       {/* Grid de meses */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {monthlyData.map(({ month, days }) => (
-          <MonthCard key={month} month={month} year={currentYear} days={days} metric={activeMetric} />
+          <MonthCard
+            key={month}
+            month={month}
+            year={currentYear}
+            days={days}
+            metric={activeMetric}
+            showBands={showSessionBands}
+          />
         ))}
       </div>
     </div>

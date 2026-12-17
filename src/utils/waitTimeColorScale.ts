@@ -1,3 +1,5 @@
+// src/utils/waitTimeColorScale.ts
+
 import { clamp, WAIT_TIME_BANDS } from '@/utils';
 
 type RGB = [number, number, number];

@@ -1,3 +1,5 @@
+// src/utils/trend.ts
+
 export type TrendDirection = 'up' | 'down' | 'stable';
 
 export interface TrendPoint {

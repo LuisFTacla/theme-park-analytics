@@ -180,6 +180,32 @@ export interface ApiResponse<T> {
   timestamp: string;
 }
 
+export interface ParkInsightItem {
+  parkId: string;
+  parkName: string;
+  category: 'busiest_month' | 'quietest_month' | 'busiest_weekday' | 'quietest_weekday';
+  tag: string;
+  headline: string;
+  detail: string;
+}
+
+export interface HomeSummaryResponse {
+  busiest: {
+    parkId: string;
+    parkName: string;
+    avgWait: number;
+    openAttractions: number;
+  } | null;
+  quietest: {
+    parkId: string;
+    parkName: string;
+    avgWait: number;
+    openAttractions: number;
+  } | null;
+  insights: ParkInsightItem[];
+  updatedAt: string;
+}
+
 // Intervalo para o heatmap
 export type HeatmapInterval = 5 | 10 | 15 | 30 | 60;
 
@@ -191,3 +217,111 @@ export type EntertainmentType =
   | 'spot_show'
   | 'keeper_talk' // bloco "Keeper Talks"
   | 'activity';   // bloco "Atividades"
+
+export type RegionKey =
+  | 'florida'
+  | 'california'
+  | 'eua-leste'
+  | 'franca'
+  | 'reino-unido'
+  | 'america-latina';
+
+export interface RegionParkComparison {
+  parkId: number;
+  parkName: string;
+  region: RegionKey;
+  avgWait: number | null;       // null se fechado agora
+  diffPercent: number | null;   // vs. média histórica na hora atual (ex: -41, +12)
+  isOpen: boolean;
+}
+
+export interface TopWaitRideItem {
+  parkId: number;
+  parkName: string;
+  rideName: string;
+  waitTime: number;
+}
+
+export interface TodayEntertainmentSummary {
+  parkId: number;
+  parkName: string;
+  nighttimeHighlight: string | null; // ex: "Disney Tales of Magic às 22:00"
+  showSessionsCount: number;
+  meetGreetCount: number;
+}
+
+export interface HomeSummaryResponse {
+  busiest: {
+    parkId: string;
+    parkName: string;
+    avgWait: number;
+    openAttractions: number;
+  } | null;
+  quietest: {
+    parkId: string;
+    parkName: string;
+    avgWait: number;
+    openAttractions: number;
+  } | null;
+  insights: ParkInsightItem[];
+  regionComparison: RegionParkComparison[];
+  topRides: TopWaitRideItem[];
+  todayEntertainment: TodayEntertainmentSummary[];
+  updatedAt: string;
+}
+
+// src/types/index.ts
+
+export interface ResortParkItem {
+  parkId: number;
+  label: string;
+  fullName: string;
+}
+
+export interface ResortConfig {
+  id: string;
+  name: string;
+  parks: ResortParkItem[];
+}
+
+export const RESORTS: ResortConfig[] = [
+  {
+    id: 'wdw',
+    name: 'Walt Disney World',
+    parks: [
+      { parkId: 6, label: 'Magic Kingdom', fullName: 'Magic Kingdom' },
+      { parkId: 5, label: 'Epcot', fullName: 'Epcot' },
+      { parkId: 7, label: 'Hollywood Studios', fullName: 'Hollywood Studios' },
+      { parkId: 8, label: 'Animal Kingdom', fullName: 'Animal Kingdom' },
+    ],
+  },
+  {
+    id: 'uor',
+    name: 'Universal Orlando Resort',
+    parks: [
+      { parkId: 65, label: 'Universal Studios', fullName: 'Universal Studios Orlando' },
+      { parkId: 64, label: 'Islands of Adventure', fullName: 'Islands Of Adventure' },
+      { parkId: 334, label: 'Epic Universe', fullName: 'Epic Universe' },
+    ],
+  },
+  {
+    id: 'dlr',
+    name: 'Disneyland Resort',
+    parks: [
+      { parkId: 16, label: 'Disneyland', fullName: 'Disneyland' },
+      { parkId: 17, label: 'California Adventure', fullName: 'California Adventure' },
+    ],
+  },
+  {
+    id: 'dlp',
+    name: 'Disneyland Paris',
+    parks: [
+      { parkId: 4, label: 'Disneyland Park', fullName: 'Disneyland Paris' },
+      { parkId: 28, label: 'Adventure World', fullName: 'Disney Adventure World' },
+    ],
+  },
+];
+
+export function findResortByParkId(parkId: number): ResortConfig | null {
+  return RESORTS.find(r => r.parks.some(p => p.parkId === parkId)) ?? null;
+}

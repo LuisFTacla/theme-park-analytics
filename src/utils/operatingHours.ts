@@ -1,3 +1,5 @@
+// src/utils/operatingHours.ts
+
 // Precisa ficar em sincronia com OPERATING_DAY_START_HOUR no backend
 // (theme-park-analytics-api/src/services/bigquery.service.ts).
 const OPERATING_DAY_START_HOUR = 4;

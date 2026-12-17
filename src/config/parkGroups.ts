@@ -10,9 +10,9 @@ export interface ParkGroup {
 export const PARK_GROUPS: ParkGroup[] = [
   // ── Destaques ──
   { id: 'bcw',               label: 'Beto Carrero World',  parkIds: [319],          featured: true },
-  { id: 'wdw',                label: 'Walt Disney World',   parkIds: [6, 5, 7, 8],   featured: true },
-  { id: 'universal-orlando',  label: 'Universal Orlando',   parkIds: [65, 64, 334],  featured: true },
-  { id: 'united-parks',       label: 'United Parks',        parkIds: [24, 21],       featured: true },
+  { id: 'wdw',               label: 'Walt Disney World',   parkIds: [6, 5, 7, 8],   featured: true },
+  { id: 'universal-orlando', label: 'Universal Orlando',   parkIds: [65, 64, 334],  featured: true },
+  { id: 'united-parks',      label: 'United Parks',        parkIds: [24, 21],       featured: true },
 
   // ── Demais grupos (view expandida) ──
   { id: 'disneyland-resort',   label: 'Disneyland Resort',    parkIds: [16, 17], featured: false },

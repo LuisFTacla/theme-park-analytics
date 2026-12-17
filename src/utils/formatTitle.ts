@@ -1,3 +1,5 @@
+// src/utils/formatTitle.ts
+
 const LOWERCASE_WORDS = new Set([
   'e',
   'de',
