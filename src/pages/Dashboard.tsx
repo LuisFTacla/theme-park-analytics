@@ -1,6 +1,5 @@
 // src/pages/Dashboard.tsx
-
-import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMemo, useEffect } from 'react';
 import { Radio, CalendarDays } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -8,15 +7,18 @@ import { EvolutionChart } from '@/components/EvolutionChart';
 import { HeatmapGrid } from '@/components/HeatmapGrid';
 import { CalendarGrid } from '@/components/CalendarGrid';
 import { ParkDayOverview } from '@/components/ParkDayOverview';
+import { ResortDayOverview } from '@/components/ResortDayOverview';
 import { ParkMapAnimation } from '@/components/ParkMapAnimation';
-import { ThemeToggle } from '@/components/ThemeToggle';
-import { ParkMenu } from '@/components/ParkMenu';
 import { Skeleton } from '@/components/ui';
 import { useQuery } from '@/hooks/useQuery';
 import { api } from '@/services/api';
 import { hasParkCoordinates } from '@/config/rideCoordinates';
 import { TZ_MAP, localDateStr } from '@/config/timezone';
-import type { TabId, HeatmapInterval, Park } from '@/types';
+import {
+  findResortByParkId,
+  type TabId,
+  type HeatmapInterval
+} from '@/types';
 import { trackEvent } from '@/services/analytics';
 
 const TABS: { id: TabId; label: string; shortLabel: string; icon: React.ReactNode }[] = [
@@ -83,11 +85,17 @@ export function Dashboard() {
     ?? parks?.find(p => p.park_id === parkId)?.park_name
     ?? (parks || parksError ? `Parque #${parkId}` : null);
 
+  const resort = useMemo(() => findResortByParkId(parkId), [parkId]);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isResortOverview = Boolean(resort) && searchParams.get('scope') === 'resort';
+
   useEffect(() => {
-    if (!parkName) return;
-    document.title = `${parkName} · Parkometrics`;
+    const titleTarget = isResortOverview && resort ? resort.name : parkName;
+    if (!titleTarget) return;
+    document.title = `${titleTarget} · Parkometrics`;
     return () => { document.title = DEFAULT_TITLE; };
-  }, [parkName]);
+  }, [parkName, resort, isResortOverview]);
 
   const tz = TZ_MAP[parkId] ?? 'UTC';
   const today = useMemo(() => localDateStr(tz), [tz]);
@@ -95,8 +103,6 @@ export function Dashboard() {
   // Aba, data e intervalo vivem na URL (?tab=calendar&date=2026-11-01&interval=15):
   // F5, links compartilhados e o botão voltar preservam o que está na tela.
   // Valores padrão ficam fora da URL pra ela continuar curta.
-  const [searchParams, setSearchParams] = useSearchParams();
-
   const tabParam = searchParams.get('tab');
   const tab = TABS.find(t => t.id === tabParam)?.id ?? DEFAULT_TAB;
 
@@ -136,14 +142,14 @@ export function Dashboard() {
   const selectMapInterval = (value: HeatmapInterval) =>
     updateParams({ mapInterval: value === DEFAULT_MAP_INTERVAL ? null : String(value) }, true);
 
-  // A data não acompanha a troca de parque (cada um tem seu fuso); a aba sim.
-  const goToPark = (park: Park) => {
+  // Navega para um parque específico (preservando aba e intervalos, mas limpando scope=resort)
+  const selectResortPark = (targetParkId: number, targetParkName: string) => {
     const params = new URLSearchParams();
     if (tab !== DEFAULT_TAB) params.set('tab', tab);
     if (interval !== DEFAULT_INTERVAL) params.set('interval', String(interval));
     if (mapInterval !== DEFAULT_MAP_INTERVAL) params.set('mapInterval', String(mapInterval));
     const query = params.toString() ? `?${params.toString()}` : '';
-    navigate(`/park/${park.park_id}${query}`, { state: { parkName: park.park_name } });
+    navigate(`/park/${targetParkId}${query}`, { state: { parkName: targetParkName } });
   };
 
   return (
@@ -161,28 +167,57 @@ export function Dashboard() {
       />
 
       <div className="relative z-10 max-w-6xl mx-auto px-4 pt-8 pb-16">
-
         {/* ── Header ── */}
-        <header className="mb-8 space-y-6 animate-fade-up" style={{ opacity: 0 }}>
-          <div className="flex items-center justify-between gap-4">
-            <Link to="/" aria-label="Parkometrics — página inicial" className="flex items-center gap-2.5 group">
-              <img src="/parkometrics-marca.svg" alt="" className="h-7 w-auto" />
-              <span className="font-display font-bold text-lg">
-                Parko<span className="text-brand-primary">metrics</span>
-              </span>
-            </Link>
-            <div className="flex items-center gap-2">
-              <span className="hidden sm:block"><ThemeToggle /></span>
-              <ParkMenu currentParkId={parkId} onSelectPark={goToPark} />
-            </div>
+        <header className="mb-8 space-y-4 animate-fade-up" style={{ opacity: 0 }}>
+          <div>
+            <p className="font-display text-[10px] tracking-widest text-brand-primary uppercase mb-1">
+              {resort ? 'Resort' : 'Parque'}
+            </p>
+            {parkName ? (
+              <h1 className="font-display text-2xl md:text-3xl font-bold">
+                {resort ? resort.name : parkName}
+              </h1>
+            ) : (
+              <Skeleton className="h-8 md:h-9 w-64" />
+            )}
           </div>
 
-          <div>
-            <p className="font-display text-[10px] tracking-widest text-brand-primary uppercase mb-1">Parque</p>
-            {parkName
-              ? <h1 className="font-display text-2xl md:text-3xl font-bold">{parkName}</h1>
-              : <Skeleton className="h-8 md:h-9 w-64" />}
-          </div>
+          {/* Pílulas de contexto do Resort (Visão Geral + Parques do complexo) */}
+          {resort && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => updateParams({ scope: 'resort' }, false)}
+                className={clsx(
+                  'px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all border',
+                  isResortOverview
+                    ? 'bg-emerald-400 border-emerald-400 text-slate-950 font-semibold shadow-sm'
+                    : 'bg-brand-card border-brand-border text-brand-muted hover:text-brand-text'
+                )}
+              >
+                Visão Geral
+              </button>
+
+              {resort.parks.map((p) => {
+                const active = !isResortOverview && p.parkId === parkId;
+                return (
+                  <button
+                    key={p.parkId}
+                    type="button"
+                    onClick={() => selectResortPark(p.parkId, p.fullName)}
+                    className={clsx(
+                      'px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-all border',
+                      active
+                        ? 'bg-brand-text border-brand-text text-brand-bg font-semibold'
+                        : 'bg-brand-card border-brand-border text-brand-muted hover:text-brand-text'
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </header>
 
         {/* ── Tabs ── */}
@@ -235,57 +270,70 @@ export function Dashboard() {
               />
             </div>
 
-            {/* Painel unificado */}
-            <ParkDayOverview
-              key={`overview-${parkId}-${date}`}
-              parkId={parkId}
-              timezone={tz}
-              date={date}
-              isToday={date === today}
-            />
+            {isResortOverview && resort ? (
+              <ResortDayOverview
+                key={`resort-overview-${resort.id}-${date}`}
+                resort={resort}
+                timezone={tz}
+                date={date}
+                isToday={date === today}
+                onSelectPark={selectResortPark}
+              />
+            ) : (
+              <>
+                {/* Painel unificado */}
+                <ParkDayOverview
+                  key={`overview-${parkId}-${date}`}
+                  parkId={parkId}
+                  timezone={tz}
+                  date={date}
+                  isToday={date === today}
+                />
 
-            {/* Gráfico de evolução do dia */}
-            <section className="animate-fade-up" style={{ animationDelay: '0.2s', opacity: 0 }}>
-              <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase mb-4">
-                📈 Evolução Geral das Filas — {date.split('-').reverse().join('/')}
-              </h2>
-              <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
-                <EvolutionChart parkId={parkId} date={date} />
-              </div>
-            </section>
-
-            {/* Heatmap de atrações */}
-            <section className="animate-fade-up" style={{ animationDelay: '0.25s', opacity: 0 }}>
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase">
-                  🌡️ Heatmap de Lotação por Atração
-                </h2>
-                <IntervalSelector value={interval} onChange={selectInterval} label="Granularidade do heatmap" />
-              </div>
-              <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
-                <HeatmapGrid parkId={parkId} date={date} interval={interval} />
-              </div>
-            </section>
-
-            {/* Mapa animado de filas — renderizado dinamicamente para parques com coordenadas cadastradas */}
-            {hasParkCoordinates(parkId) && (
-              <section className="animate-fade-up" style={{ animationDelay: '0.3s', opacity: 0 }}>
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                  <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase">
-                    🗺️ Mapa de Filas — {date.split('-').reverse().join('/')}
+                {/* Gráfico de evolução do dia */}
+                <section className="animate-fade-up" style={{ animationDelay: '0.2s', opacity: 0 }}>
+                  <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase mb-4">
+                    📈 Evolução Geral das Filas — {date.split('-').reverse().join('/')}
                   </h2>
-                  <IntervalSelector value={mapInterval} onChange={selectMapInterval} label="Granularidade do mapa" />
-                </div>
-                <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
-                  <ParkMapAnimation
-                    key={parkId}
-                    parkId={parkId}
-                    date={date}
-                    interval={mapInterval}
-                    intervalControl={<IntervalSelector value={mapInterval} onChange={selectMapInterval} label="Granularidade do mapa" />}
-                  />
-                </div>
-              </section>
+                  <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
+                    <EvolutionChart parkId={parkId} date={date} />
+                  </div>
+                </section>
+
+                {/* Heatmap de atrações */}
+                <section className="animate-fade-up" style={{ animationDelay: '0.25s', opacity: 0 }}>
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase">
+                      🌡️ Heatmap de Lotação por Atração
+                    </h2>
+                    <IntervalSelector value={interval} onChange={selectInterval} label="Granularidade do heatmap" />
+                  </div>
+                  <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
+                    <HeatmapGrid parkId={parkId} date={date} interval={interval} />
+                  </div>
+                </section>
+
+                {/* Mapa animado de filas — renderizado dinamicamente para parques com coordenadas cadastradas */}
+                {hasParkCoordinates(parkId) && (
+                  <section className="animate-fade-up" style={{ animationDelay: '0.3s', opacity: 0 }}>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                      <h2 className="font-display text-sm tracking-widest text-brand-muted uppercase">
+                        🗺️ Mapa de Filas — {date.split('-').reverse().join('/')}
+                      </h2>
+                      <IntervalSelector value={mapInterval} onChange={selectMapInterval} label="Granularidade do mapa" />
+                    </div>
+                    <div className="bg-brand-card border border-brand-border rounded-2xl p-5">
+                      <ParkMapAnimation
+                        key={parkId}
+                        parkId={parkId}
+                        date={date}
+                        interval={mapInterval}
+                        intervalControl={<IntervalSelector value={mapInterval} onChange={selectMapInterval} label="Granularidade do mapa" />}
+                      />
+                    </div>
+                  </section>
+                )}
+              </>
             )}
           </div>
         )}

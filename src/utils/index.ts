@@ -1,3 +1,5 @@
+// src/utils/index.ts
+
 /**
  * Faixas de lotação — fonte única de cor, rótulo e legenda. A escala é a mesma
  * nos dois temas (o texto sobre as células é sempre preto).

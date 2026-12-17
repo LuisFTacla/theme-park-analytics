@@ -1,3 +1,5 @@
+// src/utils/heatmapLayout.ts
+
 export interface TimeColumnLayout {
   /** posição x (relativa, antes de somar o offset dos rótulos) de cada coluna */
   x: number[];
